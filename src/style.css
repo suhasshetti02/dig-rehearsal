@@ -1,0 +1,16 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #cfd8e3; font-family: system-ui, sans-serif; }
+canvas { display: block; }
+#hud { position: absolute; top: 12px; left: 12px; width: 260px; max-height: calc(100vh - 24px); overflow-y: auto;
+  box-sizing: border-box; padding: 12px; background: rgba(255,255,255,.94); border-radius: 8px; font-size: 13px; z-index: 5; }
+#hud h1 { font-size: 16px; margin: 0 0 6px; }
+#hud details { border-top: 1px solid #ddd; padding: 6px 0; }
+#hud summary { cursor: pointer; font-weight: 600; }
+#hud label { display: block; margin: 6px 0; }
+#hud input[type=range] { width: 100%; }
+#hud .row { display: flex; gap: 6px; align-items: center; }
+#hud button { width: 100%; margin: 6px 0; padding: 6px; cursor: pointer; }
+#hud button:disabled { opacity: .5; cursor: default; }
+#legend div { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+#legend i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; flex: none; }
+#risk, #voi { margin-top: 6px; }
+.hint { color: #555; margin: 8px 0 0; }

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dig Rehearsal</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="hud">
+    <h1>Dig Rehearsal</h1>
+    <details open>
+      <summary>View</summary>
+      <label>Cut-away (slice the ground)
+        <input id="clip" type="range" min="-8" max="8" step="0.1" value="8" /></label>
+      <label>Ground opacity
+        <input id="opacity" type="range" min="0.05" max="1" step="0.05" value="0.3" /></label>
+      <label class="row"><input id="shells" type="checkbox" checked /> Show uncertainty shells</label>
+      <label class="row"><input id="truth" type="checkbox" /> Show true positions (debug)</label>
+      <label class="row"><input id="lens" type="checkbox" /> X-ray lens (follows mouse)</label>
+      <label>Lens size<input id="lensr" type="range" min="0.8" max="3" step="0.1" value="1.8" /></label>
+      <div id="legend"></div>
+    </details>
+    <details open>
+      <summary>Trench</summary>
+      <button id="plan">Plan trench</button>
+      <label>Trench width (m)<input id="twidth" type="range" min="0.6" max="2" step="0.1" value="1" /></label>
+      <label>Trench depth (m)<input id="tdepth" type="range" min="0.5" max="3" step="0.1" value="1.5" /></label>
+      <button id="clear">Clear trench</button>
+      <div id="risk"></div>
+    </details>
+    <details open>
+      <summary>Test holes and guidance</summary>
+      <button id="hole">Test hole</button>
+      <div id="holes"></div>
+      <button id="suggest">Suggest test hole (VoI)</button>
+      <label>Test-hole cost<input id="hcost" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
+      <button id="digtop" disabled>Dig top suggestion</button>
+      <button id="applyplan">Apply best plan</button>
+      <div id="voi"></div>
+    </details>
+    <p class="hint">Drag to orbit, wheel to zoom. Click "Enter VR" (or use the WebXR emulator).</p>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
