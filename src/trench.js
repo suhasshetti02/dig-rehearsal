@@ -1,8 +1,20 @@
+import { onStreet } from './scenario.js';
+import { trenchFrame } from './geometry.js';
 import * as THREE from 'three';
 import { mulberry32 } from './utilities.js';
 import { prepareLines, estimateRisk } from './risk.js';
-export function createTrenchPlanner({ scene, camera, dom, lines }) {
+export function createTrenchPlanner({ scene, camera, dom, lines, seed = 1 }) {
   const state = { a: null, b: null, width: 1, depth: 1.5, mode: null };
+  // Each page load creates a fresh scenario identity, including a same-seed reset.
+  let revision = Object.freeze({ scenario: Symbol(), seed, trench: 0, belief: 0, holes: 0 });
+  let locked = false, risk = null;
+  const listeners = new Set();
+  function changed(key, found = false) {
+    revision = Object.freeze({ ...revision, [key]: revision[key] + 1,
+      belief: revision.belief + Number(found) });
+    for (const notify of listeners) notify();
+    update();
+  }
   const group = new THREE.Group();
   scene.add(group);
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -22,7 +34,12 @@ export function createTrenchPlanner({ scene, camera, dom, lines }) {
   }
   function update() {
     clearVisuals();
-    if (!state.a || !state.b) return;
+    if (!trenchFrame(state)) {
+      if (state.a) showStart();
+      risk = null;
+      callback(null);
+      return;
+    }
     const prepared = prepareLines(lines);
     const { a, b, width, depth } = state;
     const res = estimateRisk(prepared, { a, b, width, depth }, 400, mulberry32(42));
@@ -40,31 +57,67 @@ export function createTrenchPlanner({ scene, camera, dom, lines }) {
       holder.add(m);
     });
     group.add(holder);
-    callback(res);
+    risk = { ...res, revision };
+    callback(risk);
   }
   // one entry point for every kind of input (mouse, VR controller)
   function place(p) {
-    if (!state.mode) return;
+    if (locked || !state.mode || !onStreet(p)) return;
     if (state.mode === 'hole') { holeCb(p); return; }
-    if (!state.a || state.b) { state.a = p; state.b = null; clearVisuals(); showStart(); }
-    else { state.b = p; state.mode = null; update(); window.dispatchEvent(new Event('modechange')); }
+    if (!state.a || state.b) { state.a = { ...p }; state.b = null; changed('trench'); }
+    else if (trenchFrame({ ...state, b: p })) { state.b = { ...p }; state.mode = null; changed('trench'); window.dispatchEvent(new Event('modechange')); }
   }
   dom.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
   dom.addEventListener('pointerup', (e) => {
-    if (!state.mode || !down) return;
-    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return; // it was an orbit drag
+    const start = down;
+    down = null;
+    if (!state.mode || !start) return;
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) return; // it was an orbit drag
     const p = pick(e);
     if (p) place(p);
   });
   return {
     state,
+    reset() {
+      locked=false; group.visible=true;
+      Object.assign(state,{a:null,b:null,width:1,depth:1.5,mode:null});
+      revision=Object.freeze({scenario:Symbol(),seed,trench:0,belief:0,holes:0});
+      for (const notify of listeners) notify();
+      update();
+      window.dispatchEvent(new Event('modechange'));
+    },
+    get risk() { return risk; },
+    get locked() { return locked; },
+    lock(expected) {
+      if (locked || !risk || risk !== expected || risk.revision !== revision || !trenchFrame(state)) return false;
+      locked = true;
+      state.mode = null;
+      group.visible = false;
+      for (const notify of listeners) notify();
+      return true;
+    },
     onResult: (fn) => { callback = fn; },
-    setMode: (m) => { state.mode = m; },
+    setMode: (m) => { if (!locked) state.mode = m; },
     onHole: (fn) => { holeCb = fn; },
-    dig: (p) => holeCb(p),
+    dig: (p) => !locked && holeCb(p),
     place,
-    refresh: update,
-    setParams: (p) => { Object.assign(state, p); if (state.a && state.b) update(); },
-    clear: () => { state.a = state.b = null; clearVisuals(); },
+    get revision() { return revision; },
+    onChange: fn => listeners.add(fn),
+    holePlaced: found => changed('holes', found),
+    setParams(p) {
+      if (locked) return false;
+      const next = { ...state, ...p };
+      if (![next.width, next.depth].every(v => Number.isFinite(v) && v > 0)) return false;
+      if ((next.a && !onStreet(next.a)) || (next.b && (!onStreet(next.b) || !trenchFrame(next)))) return false;
+      Object.assign(state, next);
+      changed('trench');
+      return true;
+    },
+    clear() {
+      if (locked) return;
+      state.a = state.b = state.mode = null;
+      changed('trench');
+      window.dispatchEvent(new Event('modechange'));
+    },
   };
 }

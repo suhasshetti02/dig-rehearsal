@@ -1,11 +1,61 @@
 import { QUALITY } from './utilities.js';
-export function wireUI({ clip, mats, shells, truths, lines }) {
+import { queryBelief } from './belief.js';
+import { describeUtilityDepth } from './labels.js';
+
+export function formatUtilityCard(line, x = 0) {
+  const q = queryBelief(line, x) ?? queryBelief(line, line.belief.xs[Math.floor(line.belief.xs.length / 2)]);
+  const depth = describeUtilityDepth(line, q);
+  return {
+    title: `${line.type.toUpperCase()} · ${line.id}`,
+    rows: [
+      `Grade ${line.quality} (${QUALITY[line.quality].label.split(': ')[1]})`,
+      depth.detail,
+      `Lateral: rec. ${q.z.recorded.toFixed(2)} m · est. ${q.z.estimated.toFixed(2)} m`,
+      `Positional SD: lateral ${q.z.sd.toFixed(2)} m · vertical ${q.y.sd.toFixed(2)} m`,
+    ],
+  };
+}
+
+export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths, lines, debug = false, onSelect = null }) {
   const $ = (id) => document.getElementById(id);
-  $('clip').oninput = (e) => { clip.constant = +e.target.value; };
-  $('opacity').oninput = (e) => mats.forEach((m) => { m.opacity = +e.target.value; });
+  const toggleBtn = $('paneltoggle');
+  if (toggleBtn) {
+    toggleBtn.onclick = () => {
+      const hud = $('hud');
+      const collapsed = hud?.classList?.toggle('collapsed');
+      toggleBtn.textContent = collapsed ? 'Controls' : 'Hide';
+      toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    };
+  }
+  $('coverage').onchange = e => { overlay.visible = e.target.checked; };
+  $('clip').oninput = (e) => { clip.constant = +e.target.value; syncCutaway?.(); };
+  $('opacity').oninput = (e) => {
+    const val = +e.target.value;
+    setOpacity(val);
+    if ($('xray')) $('xray').checked = val < 1;
+  };
   $('shells').onchange = (e) => shells.forEach((s) => { s.visible = e.target.checked; });
-  $('truth').onchange = (e) => truths.forEach((t) => { t.visible = e.target.checked; });
-  $('legend').innerHTML = lines.map((l) =>
-    `<div><i style="background:#${l.color.toString(16).padStart(6, '0')}"></i>${l.name} - ${QUALITY[l.quality].label}</div>`).join('') +
-    '<div><i style="background:#ffc107"></i>Records silent (yellow patch)</div>';
+  if (debug) {
+    $('truth').parentElement.hidden = false;
+    $('truth').onchange = e => truths.forEach(t => { t.visible = e.target.checked; });
+  }
+  const legend = $('legend');
+  function renderLegend(activeId = null) {
+    legend.innerHTML = lines.map((l) => {
+      const hex = '#' + l.color.toString(16).padStart(6, '0');
+      const mid = l.belief.xs[Math.floor(l.belief.xs.length / 2)];
+      const depth = describeUtilityDepth(l, queryBelief(l, mid));
+      const cls = ['legend-item', l.id === activeId ? 'active' : ''].filter(Boolean).join(' ');
+      return `<div class="${cls}" data-id="${l.id}"><i class="${l.record.depthAvailable ? '' : 'unknown'}" style="background:${hex}"></i><span><strong>${l.type.toUpperCase()}</strong> · ${l.id}<span class="legend-meta">Grade ${l.quality} · ${depth.short}</span></span></div>`;
+    }).join('') +
+      '<div class="legend-cov"><span class="cov-chip"><i style="background:#eef2f5;border:1px solid #9ab"></i>Documented</span><span class="cov-chip"><i style="background:#ffbf45"></i>Partial</span><span class="cov-chip"><i style="background:#9663ba"></i>No local records</span></div>' +
+      '<div class="legend-note">Solid core: estimated pipe (broken = depth unknown) · shell: positional uncertainty · gap paths are model continuations.</div>';
+    if (onSelect) {
+      legend.querySelectorAll?.('.legend-item').forEach(el => {
+        el.onclick = () => onSelect(el.dataset.id === activeId ? null : el.dataset.id);
+      });
+    }
+  }
+  renderLegend();
+  return { renderLegend };
 }

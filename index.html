@@ -7,40 +7,93 @@
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
-  <div id="hud">
-    <h1>Dig Rehearsal</h1>
-    <details open>
-      <summary>View</summary>
-      <label>Cut-away (slice the ground)
-        <input id="clip" type="range" min="-8" max="8" step="0.1" value="8" /></label>
-      <label>Ground opacity
-        <input id="opacity" type="range" min="0.05" max="1" step="0.05" value="0.3" /></label>
-      <label class="row"><input id="shells" type="checkbox" checked /> Show uncertainty shells</label>
-      <label class="row"><input id="truth" type="checkbox" /> Show true positions (debug)</label>
-      <label class="row"><input id="lens" type="checkbox" /> X-ray lens (follows mouse)</label>
-      <label>Lens size<input id="lensr" type="range" min="0.8" max="3" step="0.1" value="1.8" /></label>
-      <div id="legend"></div>
-    </details>
-    <details open>
-      <summary>Trench</summary>
-      <button id="plan">Plan trench</button>
-      <label>Trench width (m)<input id="twidth" type="range" min="0.6" max="2" step="0.1" value="1" /></label>
-      <label>Trench depth (m)<input id="tdepth" type="range" min="0.5" max="3" step="0.1" value="1.5" /></label>
-      <button id="clear">Clear trench</button>
-      <div id="risk"></div>
-    </details>
-    <details open>
-      <summary>Test holes and guidance</summary>
-      <button id="hole">Test hole</button>
-      <div id="holes"></div>
-      <button id="suggest">Suggest test hole (VoI)</button>
-      <label>Test-hole cost<input id="hcost" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
-      <button id="digtop" disabled>Dig top suggestion</button>
-      <button id="applyplan">Apply best plan</button>
-      <div id="voi"></div>
-    </details>
-    <p class="hint">Drag to orbit, wheel to zoom. Click "Enter VR" (or use the WebXR emulator).</p>
-  </div>
+  <aside id="hud" aria-label="Simulation controls">
+    <header class="hud-head">
+      <h1>Dig Rehearsal</h1>
+      <button id="paneltoggle" type="button" aria-expanded="true" title="Collapse or expand control panel">Hide</button>
+    </header>
+    <div class="hud-body">
+      <div id="inspection" aria-live="polite"></div>
+      <div id="risk" class="risk-banner" aria-live="polite"></div>
+
+      <details open>
+        <summary>View &amp; Inspection</summary>
+        <div class="preset-grid" role="group" aria-label="Camera presets">
+          <button id="viewStreet" type="button" class="primary">Street</button>
+          <button id="viewSide" type="button">Side view</button>
+          <button id="viewXray" type="button">X-ray</button>
+          <button id="viewSection" type="button" disabled>Section</button>
+        </div>
+        <button id="viewReset" type="button">Reset view</button>
+        <label>Cut-away (slice ground)
+          <input id="clip" type="range" min="-8" max="8" step="0.1" value="8" /></label>
+        <div class="checks">
+          <label class="row"><input id="xray" type="checkbox" /> See-through (X-ray)</label>
+          <label class="row"><input id="shells" type="checkbox" checked /> Uncertainty shells</label>
+          <label class="row"><input id="lens" type="checkbox" /> X-ray lens (mouse)</label>
+          <label class="row"><input id="coverage" type="checkbox" checked /> Record coverage</label>
+          <label class="row" hidden><input id="truth" type="checkbox" /> Show true positions (debug)</label>
+        </div>
+        <div class="sliders-2col">
+          <label>Opacity<input id="opacity" type="range" min="0.05" max="1" step="0.05" value="1" /></label>
+          <label>Lens size<input id="lensr" type="range" min="0.8" max="3" step="0.1" value="1.8" /></label>
+        </div>
+        <div id="legend"></div>
+      </details>
+
+      <details open>
+        <summary>Trench Planning</summary>
+        <div class="btn-row">
+          <button id="plan" class="primary">Plan trench</button>
+          <button id="clear">Clear</button>
+        </div>
+        <div class="sliders-2col">
+          <label>Width (m)<input id="twidth" type="range" min="0.6" max="2" step="0.1" value="1" /></label>
+          <label>Depth (m)<input id="tdepth" type="range" min="0.5" max="3" step="0.1" value="1.5" /></label>
+        </div>
+        <label class="inline-num">Near-miss clearance (m)<input id="near" type="number" min="0" step="0.05" value="0.25"></label>
+        <button id="sectiontoggle" aria-controls="sectionpane" aria-expanded="false" disabled>Inspect cross-section</button>
+      </details>
+
+      <details open>
+        <summary>Risk &amp; Guidance</summary>
+        <div class="btn-row">
+          <button id="hole">Test hole</button>
+          <button id="suggest" disabled>Suggest hole (VoI)</button>
+        </div>
+        <div id="holes" class="status-line"></div>
+        <label>Test-hole cost<input id="hcost" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
+        <button id="digtop" disabled>Dig top suggestion</button>
+        <div id="voi" class="status-line"></div>
+        <div id="plancompare" hidden></div>
+        <div class="btn-row">
+          <button id="applyplan" class="primary" disabled>Apply best plan</button>
+          <button id="cancelplan" disabled>Cancel</button>
+        </div>
+      </details>
+
+      <details open>
+        <summary>Excavation</summary>
+        <button id="commit" class="accent" disabled>Commit excavation</button>
+        <div id="execution" class="status-line" aria-live="polite"></div>
+        <progress id="progress" max="1" value="0" hidden></progress>
+        <div id="debrief"></div>
+        <button id="reset">Reset scenario</button>
+      </details>
+
+      <p class="hint">Drag to orbit (including below road), wheel to zoom. Click a pipe, test hole, or Enter VR.</p>
+    </div>
+  </aside>
+
+  <section id="sectionpane" aria-label="Trench cross-section" hidden>
+    <canvas id="sectionplot" role="img"></canvas>
+    <div>
+      <label>Station <output id="sectiondistance"></output><input id="sectionstation" type="range" min="0" max="1" step="any" value="0.5"></label>
+      <label>Highlight <select id="sectionutility"></select></label>
+      <label class="sec-plane"><input id="sectionplane" type="checkbox" checked /> 3D plane</label>
+      <button id="sectionclose">Close</button>
+    </div>
+  </section>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

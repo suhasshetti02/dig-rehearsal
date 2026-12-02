@@ -1,4 +1,5 @@
-export function wireTrenchUI(planner) {
+import { footprintCoverage, coverageLabels } from './coverage.js';
+export function wireTrenchUI(planner, coverage = []) {
   const $ = (id) => document.getElementById(id);
   const labels = { plan: ['Plan trench', 'Planning: click start, then end'], hole: ['Test hole', 'Click the road to dig a hole'] };
   const modes = { plan: 'trench', hole: 'hole' };
@@ -11,8 +12,14 @@ export function wireTrenchUI(planner) {
   $('tdepth').oninput = (e) => planner.setParams({ depth: +e.target.value });
   $('clear').onclick = () => { planner.clear(); $('risk').innerHTML = ''; };
   planner.onResult((r) => {
+    if (!r) {
+      $('risk').textContent = planner.state.a ? 'Select the second trench point.' : '';
+      return;
+    }
     const pct = (v) => Math.round(v * 100) + '%';
-    $('risk').innerHTML = `<b>Strike risk: ${pct(r.overall)}</b>` +
+    const areas = footprintCoverage(coverage, planner.state).map(s => coverageLabels[s]).join(', ');
+    $('risk').innerHTML = `<b>Mapped strike risk: ${pct(r.overall)}</b><div>Trench footprint: ${areas}.</div>` +
+      '<div>Unmapped exposure is unquantified. A low estimate does not establish safe excavation.</div>' +
       r.perLine.map((l) => `<div>${l.id}: ${pct(l.p)}</div>`).join('');
   });
 }

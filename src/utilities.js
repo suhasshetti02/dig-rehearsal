@@ -1,3 +1,5 @@
+import { createCoverage } from './coverage.js';
+import { offsetPath } from './geometry.js';
 import { makeBelief, sampleAxis } from './belief.js';
 
 export function mulberry32(a) {
@@ -26,8 +28,10 @@ export function generateUtilities(seed = 1) {
     const recorded = xs.map((x, i) => ({ x, y: -t.depth, z: z0 + Math.sin(i * 0.7 + r() * 6) * 0.4 }));
     const belief = makeBelief(xs, sigma);
     const dz = sampleAxis(belief.z, r), dy = sampleAxis(belief.y, r); // hidden truth from the same prior
-    const truth = recorded.map((p, i) => ({ x: p.x, y: Math.min(-0.15, Math.max(-2.8, p.y + dy[i])), z: p.z + dz[i] }));
-    return { id: `${type}-${n}`, type, name: t.name, quality: q, sigma, radius: t.radius, color: t.color, recorded, truth, belief };
+    const truth = offsetPath(recorded, dz, dy);
+    // The numeric path also supplies nominal model depths where the source record is incomplete.
+    const record = { synthetic: true, depthAvailable: n !== 4 };
+    return { record, id: `${type}-${n}`, type, name: t.name, quality: q, sigma, radius: t.radius, color: t.color, recorded, truth, belief };
   });
-  return { lines, silentZone: { x: 10, z: 0, w: 8, d: 6 } };
+  return { lines, coverage: createCoverage(seed) };
 }
