@@ -214,16 +214,22 @@ async function main() {
     const initialMetrics = await cdp.eval(`(() => {
       const c = document.querySelector('body > canvas');
       const gl = c?.getContext('webgl2') || c?.getContext('webgl');
+      const vrBtn = document.getElementById('VRButton')?.getBoundingClientRect();
+      const hudBox = document.getElementById('hud')?.getBoundingClientRect();
       return {
         webgl: !!gl,
         renderer: gl ? gl.getParameter(gl.RENDERER) : null,
         vrButtons: document.querySelectorAll('#VRButton').length,
+        vrInViewport: !!vrBtn && vrBtn.left >= 0 && vrBtn.top >= 0 && vrBtn.right <= window.innerWidth && vrBtn.bottom <= window.innerHeight,
+        vrClearOfHud: !!vrBtn && !!hudBox && (vrBtn.left >= hudBox.right || vrBtn.top >= hudBox.bottom),
         legendCount: document.querySelectorAll('#legend .legend-item').length,
         overflowX: document.documentElement.scrollWidth > window.innerWidth,
       };
     })()`);
     assert.equal(initialMetrics.webgl, true, 'WebGL context failed');
     assert.equal(initialMetrics.vrButtons, 1, 'Expected single VRButton');
+    assert.equal(initialMetrics.vrInViewport, true, 'VRButton clipped outside viewport');
+    assert.equal(initialMetrics.vrClearOfHud, true, 'VRButton overlaps HUD');
     assert.equal(initialMetrics.legendCount, 5);
     assert.equal(initialMetrics.overflowX, false, 'Horizontal overflow at 1280x800');
 
@@ -238,9 +244,27 @@ async function main() {
       assert.equal(ov, false, `Horizontal overflow at ${w}x${h}`);
     }
 
-    // Verify orbiting downward below ground works smoothly in Street view
-    await cdp.drag(740, 420, 740, 680, 14);
+    // Verify orbiting downward below ground (drag upward in OrbitControls) transitions cleanly into Underground inspection mode
+    log('Testing below-road orbit, view indicator, zoom, left/right/top-down angles');
+    await cdp.drag(740, 680, 740, 180, 16);
     await sleep(300);
+    const belowState = await cdp.eval(`(() => ({
+      viewState: document.getElementById('viewState')?.textContent,
+      isUnderground: document.getElementById('viewState')?.classList.contains('underground'),
+      streetActive: document.getElementById('viewStreet')?.classList.contains('primary'),
+    }))()`);
+    assert.equal(belowState.isUnderground, true, 'Expected underground view indicator when orbiting below grade');
+    assert.equal(belowState.streetActive, false, 'Street preset should not remain active while underground');
+    await cdp.screenshot(path.join(SHOTS_DIR, '15-below-road-orbit.png'));
+
+    // Test left/right orbit, top-down orbit (drag downward), and wheel zoom in/out
+    await cdp.drag(740, 420, 560, 420, 8);
+    await cdp.drag(560, 420, 860, 420, 8);
+    await cdp.drag(860, 200, 860, 620, 10);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 740, y: 420, deltaX: 0, deltaY: -400 });
+    await sleep(150);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 740, y: 420, deltaX: 0, deltaY: 600 });
+    await sleep(150);
 
     // Step 3: Underground Side View
     await cdp.clickSelector('#viewSide');
@@ -268,15 +292,18 @@ async function main() {
     assert.match(inspText, /Depth not recorded/);
     await cdp.screenshot(path.join(SHOTS_DIR, '05-missing-depth-inspection.png'));
 
-    // Step 7: Adjust cutaway slider and return to Street view
-    await cdp.eval(`(() => {
-      const clip = document.getElementById('clip');
-      clip.value = '-2.0';
-      clip.dispatchEvent(new Event('input', { bubbles: true }));
-    })()`);
-    await sleep(200);
+    // Step 7: Test cutaway min (-8), midpoint (0), max (8) and return to Street view
+    for (const cutVal of ['-8', '0', '8']) {
+      await cdp.eval(`(() => {
+        const clip = document.getElementById('clip');
+        clip.value = ${JSON.stringify(cutVal)};
+        clip.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await sleep(120);
+    }
     await cdp.clickSelector('#viewStreet');
     await sleep(350);
+    assert.equal(await cdp.eval(`document.getElementById('viewStreet')?.classList.contains('primary')`), true);
 
     // Step 8-10: Plan trench, adjust dimensions, verify mapped strike risk
     await cdp.clickSelector('#plan');
@@ -437,6 +464,32 @@ async function main() {
     await sleep(150);
     await cdp.clickSelector('#commit');
     await waitFor(() => cdp.eval(`document.getElementById('debrief').textContent.includes('custom-water-1')`), 12000, 'custom scenario debrief');
+
+    // Step 32: Replay and verify dense 10-utility custom scenario import & label decluttering
+    await cdp.clickSelector('#reset');
+    await sleep(200);
+    const denseFile = path.join(tempDir, 'dense-scenario.json');
+    const densePayload = {
+      schemaVersion: 1,
+      name: 'Dense 10-Utility Corridor',
+      seed: 3,
+      utilities: Array.from({ length: 10 }, (_, i) => ({
+        id: `dense-${i}`,
+        type: ['water', 'sewer', 'power', 'fibre'][i % 4],
+        diameter: 0.16,
+        depthAvailable: i !== 9,
+        depth: i !== 9 ? 0.6 + (i % 4) * 0.45 : undefined,
+        quality: 'C',
+        sigma: 0.4,
+        waypoints: [{ x: -28, z: -3.2 + i * 0.7 }, { x: 28, z: -3.0 + i * 0.65 }],
+      })),
+    };
+    await fs.writeFile(denseFile, JSON.stringify(densePayload));
+    await cdp.send('DOM.setFileInputFiles', { nodeId: fileNode.nodeId, files: [denseFile] });
+    await waitFor(() => cdp.eval(`document.querySelectorAll('#legend .legend-item').length === 10`), 5000, 'dense scenario import');
+    await cdp.clickSelector('#viewSide');
+    await sleep(350);
+    await cdp.screenshot(path.join(SHOTS_DIR, '16-dense-custom-scenario.png'));
 
     // Measure approximate render frame rate over 1 second
     const perf = await cdp.eval(`new Promise(resolve => {

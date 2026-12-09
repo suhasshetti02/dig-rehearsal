@@ -17,6 +17,13 @@ import { setupVR } from './vr.js';
 import { onStreet } from './scenario.js';
 import { buildDefaultScenario, loadScenarioFromStorage } from './scenarioschema.js';
 import { wireScenarioManager } from './scenariomanager.js';
+import {
+  MAX_POLAR_ANGLE,
+  MIN_CAMERA_DISTANCE,
+  MAX_CAMERA_DISTANCE,
+  constrainCameraAndTarget,
+  describeViewState,
+} from './camera.js';
 
 const params = new URLSearchParams(location.search);
 const hasSeedParam = params.has('seed');
@@ -41,10 +48,11 @@ document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xcfd8e3);
-scene.fog = new THREE.Fog(0xcfd8e3, 45, 130);
-scene.add(new THREE.HemisphereLight(0xdcebff, 0x8f8272, 1.3));
-const sun = new THREE.DirectionalLight(0xfff1dd, 1.75); sun.position.set(14, 24, 12); scene.add(sun);
+scene.background = new THREE.Color(0xd5dfea);
+scene.fog = new THREE.Fog(0xd5dfea, 50, 145);
+scene.add(new THREE.HemisphereLight(0xe4efff, 0x7e7264, 1.32));
+const sun = new THREE.DirectionalLight(0xfff2df, 1.75); sun.position.set(14, 24, 12); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xcfe0f5, 0.48); fill.position.set(-16, 10, -14); scene.add(fill);
 
 const library = createSurfaceLibrary();
 const sharedClip = new THREE.Plane(new THREE.Vector3(0, 0, -1), 8);
@@ -54,27 +62,13 @@ streetHolder.add(street.group);
 const utils = buildUtilityMeshes(data.lines, library);
 scene.add(streetHolder, utils.group);
 
-const MAX_POLAR_ANGLE = Math.PI * 0.95;
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.05, 200);
 camera.position.set(0, 9.5, 10.2);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, -1, 0);
 controls.maxPolarAngle = MAX_POLAR_ANGLE;
-controls.minDistance = 1.0;
-controls.maxDistance = 42;
-
-const buildingBox = new THREE.Box3();
-function keepCameraOutsideBuildings(pos) {
-  if (pos.y < -0.05 || !street?.buildings?.length) return;
-  for (const b of street.buildings) {
-    buildingBox.setFromObject(b).expandByScalar(0.35);
-    if (!buildingBox.containsPoint(pos)) continue;
-    const dz = b.position.z > 0 ? buildingBox.min.z - pos.z : buildingBox.max.z - pos.z;
-    const dy = buildingBox.max.y - pos.y;
-    if (Math.abs(dy) < Math.abs(dz)) pos.y = buildingBox.max.y;
-    else pos.z += dz;
-  }
-}
+controls.minDistance = MIN_CAMERA_DISTANCE;
+controls.maxDistance = MAX_CAMERA_DISTANCE;
 
 let clickedSelected = null, clickedHole = null, lensSelected = null, sectionSelected = null, lensText = '', lastLegendId, lastBelief = -1;
 const activeId = () => sectionSelected ?? lensSelected ?? clickedSelected;
@@ -138,57 +132,93 @@ const execution = wireExcavation({ scene, planner, lines: data.lines, coverage: 
   holes, truths: utils.truths, lens, library, clip: street.clip });
 const xray = document.getElementById('xray');
 if (xray) xray.onchange = (e) => {
+  const val = e.target.checked ? 0.25 : 1;
   street.setSee(e.target.checked);
   const opacity = document.getElementById('opacity');
-  if (opacity) opacity.value = e.target.checked ? '0.25' : '1';
+  if (opacity) opacity.value = String(val);
+  const out = document.getElementById('opacityVal');
+  if (out) out.textContent = val.toFixed(2);
 };
 const desktopLens = wireLens({ lens, camera, dom: renderer.domElement });
 const section = createSectionView({ scene, planner, lines: data.lines, shells: utils.shells, coverage: data.coverage, execution,
   onSelect: id => { sectionSelected = id; renderInspection(); } });
 
+let activePreset = 'street';
+let lastViewKey = '';
+const viewStateEl = document.getElementById('viewState');
+const hudEl = document.getElementById('hud');
 const presetButtons = {
   street: document.getElementById('viewStreet'),
   side: document.getElementById('viewSide'),
   xray: document.getElementById('viewXray'),
   section: document.getElementById('viewSection'),
 };
+function syncViewIndicator(belowGround) {
+  const opVal = Number(document.getElementById('opacity')?.value ?? 1);
+  const info = describeViewState({
+    belowGround,
+    preset: activePreset,
+    clip: sharedClip.constant,
+    opacity: opVal,
+    sectionOpen: section.visible,
+  });
+  const key = `${info.mode}|${info.label}`;
+  if (key === lastViewKey) return;
+  lastViewKey = key;
+  if (viewStateEl) {
+    viewStateEl.textContent = info.label;
+    viewStateEl.classList.toggle('underground', info.mode === 'underground');
+  }
+  for (const [k, btn] of Object.entries(presetButtons)) {
+    btn?.classList.toggle('primary', info.mode === k);
+  }
+}
 function setGroundControls(clipVal, opacityVal) {
   street.clip.constant = clipVal;
   const clipInput = document.getElementById('clip');
   if (clipInput) clipInput.value = String(clipVal);
+  const clipOut = document.getElementById('clipVal');
+  if (clipOut) clipOut.textContent = `${clipVal.toFixed(1)} m`;
   street.setOpacity(opacityVal);
   const opInput = document.getElementById('opacity');
   if (opInput) opInput.value = String(opacityVal);
+  const opOut = document.getElementById('opacityVal');
+  if (opOut) opOut.textContent = opacityVal.toFixed(2);
   if (xray) xray.checked = opacityVal < 1;
   street.syncCutaway();
 }
 function applyPreset(mode) {
   if (mode === 'section' && !planner.risk) return;
-  for (const [k, btn] of Object.entries(presetButtons)) btn?.classList.toggle('primary', k === mode);
+  activePreset = mode;
+  if (mode !== 'section' && section.visible) section.open(false);
   if (mode === 'street') {
     setGroundControls(8, 1);
     camera.position.set(0, 9.5, 10.2);
     controls.target.set(0, -1, 0);
   } else if (mode === 'side') {
     setGroundControls(-4.2, 1);
-    camera.position.set(2.8, 2.4, 9.8);
-    controls.target.set(-1.6, -1.0, -1.0);
+    camera.position.set(3.2, 2.4, 9.8);
+    controls.target.set(0, -1.0, -1.0);
   } else if (mode === 'xray') {
     setGroundControls(8, 0.25);
     camera.position.set(2.5, 8.2, 8.8);
     controls.target.set(0, -1.0, 0);
   } else if (mode === 'section') {
+    setGroundControls(8, 1);
     const f = trenchFrame(execution.run.snapshot?.trench ?? planner.state);
     if (f) {
       const mx = f.ax + f.ux * f.L * 0.5, mz = f.az + f.uz * f.L * 0.5;
       camera.position.set(mx + f.ux * 5.5 + f.nx * 3.5, 6.2, mz + f.uz * 5.5 + f.nz * 3.5);
       controls.target.set(mx, -1.2, mz);
-      keepCameraOutsideBuildings(camera.position);
     }
     section.open(true);
   }
   controls.maxPolarAngle = MAX_POLAR_ANGLE;
   controls.update();
+  const { belowGround } = constrainCameraAndTarget(camera.position, controls.target, street.buildings, false);
+  street.setBelowGround(belowGround);
+  lastViewKey = '';
+  syncViewIndicator(belowGround);
 }
 if (presetButtons.street) presetButtons.street.onclick = () => applyPreset('street');
 if (presetButtons.side) presetButtons.side.onclick = () => applyPreset('side');
@@ -350,16 +380,20 @@ renderer.setAnimationLoop(time => {
   section.update();
   if (presetButtons.section) presetButtons.section.disabled = document.getElementById('sectiontoggle')?.disabled ?? !planner.risk;
   if (resetBtn) resetBtn.disabled = execution.run.phase === 'COMMITTED' || execution.run.phase === 'EXCAVATING';
-  controls.enabled = !renderer.xr.isPresenting;
-  if (controls.enabled) {
-    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -35, 35);
-    controls.target.y = THREE.MathUtils.clamp(controls.target.y, -5, 10);
-    controls.target.z = THREE.MathUtils.clamp(controls.target.z, -20, 20);
+  const presenting = renderer.xr.isPresenting;
+  controls.enabled = !presenting;
+  if (!presenting) {
     controls.update();
-    keepCameraOutsideBuildings(camera.position);
+    const { belowGround } = constrainCameraAndTarget(camera.position, controls.target, street.buildings, false);
+    street.setBelowGround(belowGround);
+    syncViewIndicator(belowGround);
+    const sidebarWidth = hudEl && !hudEl.classList.contains('collapsed') ? hudEl.getBoundingClientRect().right + 4 : 0;
+    utils.updateLabels(camera, street.buildings, { sidebarWidth, viewportWidth: innerWidth, viewportHeight: innerHeight });
+    desktopLens.update();
+  } else {
+    street.setBelowGround(false);
+    utils.updateLabels(renderer.xr.getCamera(), street.buildings);
+    vr.update();
   }
-  street.setBelowGround(!renderer.xr.isPresenting && camera.position.y < 0);
-  utils.updateLabels(renderer.xr.isPresenting ? renderer.xr.getCamera().position : camera.position, street.buildings);
-  if (renderer.xr.isPresenting) vr.update(); else desktopLens.update();
   renderer.render(scene, camera);
 });

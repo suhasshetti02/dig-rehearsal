@@ -57,9 +57,10 @@ dig-rehearsal/
 ├─ scripts/
 │  └─ validate-browser.mjs     Automated 31-step headless Chromium CDP E2E & screenshot script
 ├─ src/
-│  ├─ main.js                  Renderer, lights, OrbitControls, presets, building collision, loop
-│  ├─ materials.js             Strata palette, surface/pipe finishes, procedural DataTextures
-│  ├─ street.js                Street geometry, buildings, cutaway cap, coverage bands, below-ground fade
+│  ├─ main.js                  Renderer, lights, OrbitControls, presets, view indicator, loop
+│  ├─ camera.js                Camera/target bounds, building collision push-out, view-state sync
+│  ├─ materials.js             Strata palette, turf/facade/pipe finishes, procedural DataTextures
+│  ├─ street.js                Street geometry, buildings, subbase pit floor, 4-wall skirt, cutaway cap
 │  ├─ utilities.js             Seeded utility generator, quality grades D–A, utility types
 │  ├─ scenarioschema.js        Scenario validation, JSON import/export, station builder, persistence
 │  ├─ scenariomanager.js       Scenario & Utilities HUD editor, path picker, import/export UI
@@ -84,7 +85,7 @@ dig-rehearsal/
 │  ├─ vr.js                    WebXR session, controller rays, teleport, lens, picking
 │  ├─ vrpanel.js               World-space interactive VR menu canvas & UV button picking
 │  └─ style.css                Responsive HUD, scenario list/form, comparison, and section styles
-└─ test/                       Automated Node unit/integration tests (69 tests across 11 files)
+└─ test/                       Automated Node unit/integration tests (74 tests across 12 files)
 ```
 
 ## 7. Data Generation and Scenario Management
@@ -140,7 +141,7 @@ Query parameters:
 ## 11. Desktop & VR Controls
 
 ### Desktop Controls
-- **Orbit / Go Below Road:** Left-drag to orbit (polar angle up to `0.95π`, allowing full inspection below road level where soil automatically becomes translucent), right-drag to pan, mouse wheel to zoom (`1.0–42 m`).
+- **Orbit / Go Below Road:** Left-drag to orbit (`maxPolarAngle = 0.68π`, allowing controlled below-road inspection inside the `3 m` street corridor down to `y = -2.75 m` above the solid gravel subbase), right-drag to pan, mouse wheel to zoom (`1.0–36 m`). The view-state indicator updates automatically between above-grade presets and **Underground inspection · below grade**.
 - **View Presets:** **Street**, **Side view**, **X-ray**, **Section**, and **Reset view**, plus **Cut-away**, **See-through (X-ray)**, **Opacity**, **Uncertainty shells**, **X-ray lens (mouse)**, and **Record coverage**.
 - **Planning & Excavation:** **Plan trench** (click start & end on street) → adjust **Width / Depth / Near-miss** → **Inspect cross-section** → **Test hole** / **Suggest hole (VoI)** → **Apply best plan** → **Commit excavation** → **Confirm and excavate** → **Replay this seed**.
 - **Scenario & Utilities:** Expand **Scenario & Utilities** to add/edit/delete utilities, pick path waypoints on the street, load the built-in example, or import/export JSON.
@@ -195,7 +196,7 @@ Validation rules:
 ## 13. Testing Instructions
 
 ```bash
-# Run all 69 automated unit and integration tests
+# Run all 74 automated unit and integration tests
 npm test
 # or: node --test test/*.test.js
 
@@ -218,6 +219,8 @@ Captured from the production build (`npm run build` + `vite preview`) in `docs/s
 | VoI Recommendation & Comparison | [`docs/screenshots/08-voi-recommendation.png`](docs/screenshots/08-voi-recommendation.png) |
 | Excavation Debrief | [`docs/screenshots/12-excavation-debrief.png`](docs/screenshots/12-excavation-debrief.png) |
 | Custom Scenario & Added Utility | [`docs/screenshots/14-custom-utility-scene.png`](docs/screenshots/14-custom-utility-scene.png) |
+| Below-Road Orbit Inspection | [`docs/screenshots/15-below-road-orbit.png`](docs/screenshots/15-below-road-orbit.png) |
+| Dense 10-Utility Corridor | [`docs/screenshots/16-dense-custom-scenario.png`](docs/screenshots/16-dense-custom-scenario.png) |
 
 ## 15. Current Limitations
 

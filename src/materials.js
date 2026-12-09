@@ -29,16 +29,17 @@ const size=128;
 function grain(kind,x,y) {
   const n=noise(x,y), coarse=noise(x>>2,y>>2);
   switch(kind) {
-    case 'asphalt': return .72+.20*n+.04*coarse+(n>.97?.12:0);
-    case 'concrete': return (x<2||y<2?.58:.91)+.08*n;
-    case 'curb': return (x<2?.62:.9)+.09*n;
+    case 'asphalt': return .68+.22*n+.05*coarse+(n>.97?.10:0);
+    case 'concrete': return (x<2||y<2?.56:.90)+.08*n;
+    case 'curb': return (x<2||y<2?.58:.89)+.10*n;
+    case 'grass': return .78+.13*coarse+.09*n;
     case 'iron': return ((x+y)%22<3 || (x-y+256)%22<3?.92:.47)+.06*n;
     case 'drain': return y>14&&y<114&&x%22<12?.08:.76+.16*n;
-    case 'earth': return .64+.21*coarse+.14*n;
-    case 'compacted': return .72+.11*coarse+.09*n+.04*Math.sin(y*Math.PI/12);
-    case 'clay': return .78+.09*Math.sin((y+3*Math.sin(x*Math.PI/64))*Math.PI/16)+.1*n;
-    case 'sand': return .83+.15*n+.025*Math.cos(y*Math.PI/16);
-    case 'gravel': return .49+.39*coarse+.12*n;
+    case 'earth': return .62+.22*coarse+.14*n;
+    case 'compacted': return .70+.12*coarse+.09*n+.05*Math.sin(y*Math.PI/12);
+    case 'clay': return .76+.10*Math.sin((y+3*Math.sin(x*Math.PI/64))*Math.PI/16)+.10*n;
+    case 'sand': return .82+.15*n+.03*Math.cos(y*Math.PI/16);
+    case 'gravel': return .46+.40*coarse+.14*n;
     case 'barrel': return (x<3?.65:.92)+.05*n;
     case 'sewer': return (x<4?.56:.84)+.10*coarse+.06*n;
     case 'jacket': return (y>23&&y<29?.62:.95)+.03*n;
@@ -46,12 +47,12 @@ function grain(kind,x,y) {
     case 'facade': {
       const window=x>20&&x<108&&y>24&&y<92;
       if(window){
-        if(y>88) return .30; // recessed lintel shadow
-        if(y<28) return .78; // sill highlight
-        return x<25||x>103||Math.abs(x-64)<2||Math.abs(y-58)<2?.32:.48+.09*y/size;
+        if(y>88) return .28; // recessed lintel shadow
+        if(y<28) return .80; // sill highlight
+        return x<25||x>103||Math.abs(x-64)<2||Math.abs(y-58)<2?.30:.46+.12*y/size;
       }
-      if(y<8) return .66; // floor band course
-      return (y%32<2?.84:.93)+.04*n;
+      if(y<8) return .64; // floor band course
+      return (y%32<2?.82:.93)+.04*n;
     }
     default: throw new Error('Unknown material pattern '+kind);
   }

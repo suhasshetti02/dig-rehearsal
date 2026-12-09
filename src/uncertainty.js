@@ -13,7 +13,7 @@ const LABEL_ANCHORS = [
   { x: 1.5, dy: 0.58, dz: 0.35 },
 ];
 const LABEL_W = 2.0, LABEL_H = 0.66;
-const labelRay = new THREE.Raycaster(), labelDir = new THREE.Vector3();
+const labelRay = new THREE.Raycaster(), labelDir = new THREE.Vector3(), labelProj = new THREE.Vector3();
 
 function tube(pts, vertical, lateral = vertical, broken = false, textured = false, rings = M) {
   const pos = [], idx = [], uv=[];
@@ -135,11 +135,16 @@ export function buildUtilityMeshes(lines, library) {
       label.sprite.material.opacity = !id || active ? 1 : 0.72;
     }
   }
-  function updateLabels(cameraPos, occluders = []) {
-    if (!cameraPos) return;
+  function updateLabels(cameraOrPos, occluders = [], layout = null) {
+    if (!cameraOrPos) return;
+    const projCam = cameraOrPos.isCamera ? cameraOrPos : layout?.camera ?? null;
+    const cameraPos = cameraOrPos.isCamera ? cameraOrPos.position : cameraOrPos;
     const checkBuildings = occluders.length > 0 && cameraPos.y >= -0.05 &&
       (Math.abs(cameraPos.z) > 9.5 || Math.abs(cameraPos.x) > 30);
-    for (const { l, label, leader } of items) {
+
+    const candidates = [];
+    for (const item of items) {
+      const { l, label, leader } = item;
       const pos = label.sprite.position;
       const d = pos.distanceTo(cameraPos);
       let occluded = false;
@@ -150,13 +155,59 @@ export function buildUtilityMeshes(lines, library) {
         occluded = labelRay.intersectObjects(occluders, false).length > 0;
       }
       const active = highlighted && l.id === highlighted;
-      const distScale = Math.max(0.88, Math.min(1.42, d * 0.095)) * (active ? 1.14 : 1);
+      const distScale = Math.max(0.75, Math.min(2.6, d * 0.115)) * (active ? 1.14 : 1);
       label.sprite.scale.set(LABEL_W * distScale, LABEL_H * distScale, 1);
       const distFade = d <= 26 ? 1 : Math.max(0, Math.min(1, (38 - d) / 12));
       const baseOpacity = !highlighted || active ? 1 : 0.72;
       label.sprite.material.opacity = baseOpacity * distFade;
-      label.sprite.visible = !occluded && distFade > 0.02;
-      leader.visible = label.sprite.visible;
+      const baseVisible = !occluded && distFade > 0.02;
+      if (!projCam || !baseVisible) {
+        label.sprite.visible = baseVisible;
+        leader.visible = baseVisible;
+        continue;
+      }
+      labelProj.copy(pos).project(projCam);
+      if (labelProj.z < -1 || labelProj.z > 1) {
+        label.sprite.visible = false;
+        leader.visible = false;
+        continue;
+      }
+      const vw = layout?.viewportWidth || 1280;
+      const vh = layout?.viewportHeight || 800;
+      const sidebarW = layout?.sidebarWidth || 0;
+      const sx = (labelProj.x * 0.5 + 0.5) * vw;
+      const sy = (-labelProj.y * 0.5 + 0.5) * vh;
+      const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(projCam.fov || 58) * 0.5);
+      const pxPerMetre = vh / (2 * Math.max(0.5, d) * tanHalfFov);
+      const halfW = LABEL_W * distScale * pxPerMetre * 0.5;
+      const halfH = LABEL_H * distScale * pxPerMetre * 0.5;
+      const outsideViewport = sx + halfW < 0 || sx - halfW > vw || sy + halfH < 0 || sy - halfH > vh;
+      const behindSidebar = sidebarW > 0 && (active ? sx + halfW * 0.4 < sidebarW : sx - halfW * 0.85 < sidebarW);
+      if (outsideViewport || behindSidebar) {
+        label.sprite.visible = false;
+        leader.visible = false;
+        continue;
+      }
+      candidates.push({ item, active: !!active, d, sx, sy, halfW, halfH });
+    }
+
+    if (projCam && candidates.length) {
+      candidates.sort((a, b) => (a.active === b.active ? a.d - b.d : a.active ? -1 : 1));
+      const placed = [];
+      const maxLabels = items.length > 8 ? 10 : items.length;
+      let count = 0;
+      for (const c of candidates) {
+        const overlaps = !c.active && placed.some(p =>
+          Math.abs(c.sx - p.sx) < (c.halfW + p.halfW + 6) &&
+          Math.abs(c.sy - p.sy) < (c.halfH + p.halfH + 4));
+        const show = !overlaps && (c.active || count < maxLabels);
+        c.item.label.sprite.visible = show;
+        c.item.leader.visible = show;
+        if (show) {
+          placed.push(c);
+          if (!c.active) count++;
+        }
+      }
     }
   }
   populate(lines);

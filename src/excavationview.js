@@ -126,6 +126,10 @@ export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,l
       planner.reset();
       for (const id of ['plan','clear','hole','twidth','tdepth','hcost','near','truth']) $(id).disabled=false;
       for (const id of ['twidth','tdepth','hcost','near']) $(id).value=$(id).defaultValue;
+      for (const [id, outId, suf] of [['twidth','twidthVal',' m'],['tdepth','tdepthVal',' m'],['hcost','hcostVal','']]) {
+        const out = $(outId);
+        if (out) out.textContent = Number($(id).value).toFixed(id==='hcost'?2:1) + suf;
+      }
       $('progress').hidden=true; $('progress').value=0;
       $('truth').checked=false; $('debrief').textContent='';
       $('reset').textContent='Reset scenario';

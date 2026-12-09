@@ -72,9 +72,10 @@ export function createTestHoles({ scene, lines, planner, utils, radius = HOLE_RA
     }));
     rim.position.y = 0.075;
     rim.renderOrder = 2;
-    const label = makeLabel(1.3, 0.42, accent);
+    const label = makeLabel(1.15, 0.36, accent);
     label.sprite.material.depthTest = true;
-    label.sprite.position.set(0, 0.42, 0);
+    label.sprite.renderOrder = 9;
+    label.sprite.position.set(0, 0.28, 0);
     label.set([`TH #${holeIndex + 1}`, detected ? `${found} utility detected` : 'No contact']);
     for (const obj of [disc, rim, label.sprite]) obj.userData.holeIndex = holeIndex;
     holder.add(disc, rim, label.sprite);

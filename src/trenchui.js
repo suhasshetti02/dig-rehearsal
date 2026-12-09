@@ -7,10 +7,11 @@ export function wireTrenchUI(planner, coverage = []) {
   const paint = () => { for (const k in labels) $(k).textContent = labels[k][planner.state.mode === modes[k] ? 1 : 0]; };
   const setMode = (id) => { planner.setMode(planner.state.mode === modes[id] ? null : modes[id]); paint(); };
   window.addEventListener('modechange', paint);
+  const setOut = (id, txt) => { const o = $(id); if (o) o.textContent = txt; };
   $('plan').onclick = () => setMode('plan');
   $('hole').onclick = () => setMode('hole');
-  $('twidth').oninput = (e) => planner.setParams({ width: +e.target.value });
-  $('tdepth').oninput = (e) => planner.setParams({ depth: +e.target.value });
+  $('twidth').oninput = (e) => { setOut('twidthVal', `${(+e.target.value).toFixed(1)} m`); planner.setParams({ width: +e.target.value }); };
+  $('tdepth').oninput = (e) => { setOut('tdepthVal', `${(+e.target.value).toFixed(1)} m`); planner.setParams({ depth: +e.target.value }); };
   $('clear').onclick = () => { planner.clear(); $('risk').innerHTML = ''; };
   planner.onResult((r) => {
     if (!r) {

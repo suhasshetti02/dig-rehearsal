@@ -174,3 +174,30 @@ In accordance with strict reporting rules, WebXR verification is reported separa
 - **Desktop Demonstration Readiness:** Verified end-to-end via the 31-step Chromium CDP validation script with 0 runtime/console errors and responsive layouts across `1280×800`, `1366×768`, and `1920×1080`.
 - **VR Demonstration Readiness:** Code-level VR logic and raycasting pass 4 automated unit tests and desktop fallback checks; live headset/emulator testing should be performed on target XR hardware prior to live VR demo.
 - **GitHub Submission Readiness:** Repository includes updated `README.md`, `FINAL_AUDIT_REPORT.md`, `examples/custom-scenario.json`, `docs/screenshots/`, clean `.gitignore`, and reproducible test/build/E2E scripts.
+
+---
+
+## M. Visual Perfection & Camera Navigation Follow-Up Audit (2026-12-09)
+
+### 1. Root Cause of Below-Ground Floating-Building & Detached-Soil Defect
+Reproducing the downward-orbit workflow revealed why the scene appeared broken when orbiting below ground:
+1. **Unbounded Below-World Orbiting (`src/main.js`):** Raising `MAX_POLAR_ANGLE` to `0.95π` without a `-3 m` depth floor allowed the camera to orbit down to `-8 m`..`-40 m` beneath the entire modeled terrain slab, looking upward at empty sky.
+2. **Hidden Retaining Walls & Missing Subbase Floor (`src/street.js`):** `setBelowGround(true)` previously hid `field` and `skirt`, while `strata` boxes (`opacity = 0.14`) had no floor underneath `-3 m` and building plinths ended at `-0.25 m`—causing buildings to float in mid-air above a detached glass-like soil box.
+3. **Stale View Highlight & Clipped VR Button:** `Street` stayed highlighted while underground, and `VRButton` inline styles (`left: calc(50% - 75px); bottom: 20px`) had low-contrast styling and could clip near the HUD/viewport edge.
+4. **Label Scaling & Sidebar Overlap (`src/uncertainty.js`):** Perspective label scale capped at `1.42` shrunk distant labels and allowed overlapping/sidebar-clipped labels in dense scenarios.
+
+### 2. Implemented Corrections
+- **Coherent Camera & Underground Navigation ([`src/camera.js`](src/camera.js), [`src/main.js`](src/main.js)):**
+  - Introduced `constrainCameraAndTarget(...)` with `MAX_POLAR_ANGLE = Math.PI * 0.68`, `MIN_CAMERA_DISTANCE = 1.0`, `MAX_CAMERA_DISTANCE = 36`, `target` clamping (`x ∈ [-28, 28]`, `y ∈ [-2.4, 4.0]`, `z ∈ [-7.5, 7.5]`), building collision push-out (`keepCameraOutsideBuildings`), above-grade outer-terrain floor (`y >= 0.45` outside the corridor), and underground pit bounds (`|x| <= 29.2`, `|z| <= 9.8`, `y >= -2.75`) strictly above the `-3 m` pit floor.
+  - Preserved full XR tracking immunity (`if (isPresenting)` skips all desktop camera constraints).
+  - Added live `#viewState` status indicator (`describeViewState`) and synchronized preset highlights so **Street** unhighlights automatically during **Underground inspection · below grade**.
+- **Grounded Terrain & Lighting Graphics ([`src/street.js`](src/street.js), [`src/materials.js`](src/materials.js)):**
+  - Added a solid textured gravel `subbase` floor at `y = -3.02 m`, upgraded `skirt` to 4 inward-facing `FrontSide` textured earth retaining walls (`80 m` wide on `±Z`, `16.04 m` on `±X`) kept visible below grade, extended building plinth footings (`-0.65 m` to `+0.50 m`), added procedural `'grass'` field texture and richer `'facade'`/`'concrete'`/`'curb'`/`'strata'` textures, and added a cool fill directional light in `main.js`.
+- **Label Decluttering & UI Polish ([`src/uncertainty.js`](src/uncertainty.js), [`src/testholes.js`](src/testholes.js), [`index.html`](index.html), [`src/style.css`](src/style.css)):**
+  - Updated label distance scaling (`Math.max(0.75, Math.min(2.6, d * 0.115))`), added screen-space projection bounds + sidebar occlusion culling + priority-sorted overlap culling (tested on 10–12 utility dense scenarios), added live slider `<output>` value displays, and styled `#VRButton` cleanly in the bottom-right corner (`right: 16px; bottom: 14px`) clear of `#hud` and `#sectionpane`.
+
+### 3. Follow-Up Verification Results
+- **Automated Unit & Integration Tests (`npm test`):** **74/74 passed, 0 failed** (including 5 new regression suites in [`test/camera.test.js`](test/camera.test.js) covering underground bounds, building collision, XR bypass, view-state sync, subbase/skirt continuity, and dense 12-utility label decluttering).
+- **Production Build (`npm run build`):** **Succeeded** (`34 modules transformed`, `dist/assets/index-CRg4S1aH.js` `633.72 kB`, `dist/assets/index-DFxgpuBT.css` `7.32 kB`, `dist/index.html` `9.25 kB`).
+- **Headless Chromium E2E Validation (`node scripts/validate-browser.mjs`):** **Passed** with **0 browser errors**, verifying `#VRButton` viewport & HUD clearance, below-road orbit transition (`15-below-road-orbit.png`), left/right/top-down orbit, wheel zoom, cutaway min/mid/max (`-8`, `0`, `8`), dense 10-utility scenario (`16-dense-custom-scenario.png`), and all 16 inspected screenshots (`swiftShaderMeasuredFps: 1.4` under software SwiftShader rasterization).
+

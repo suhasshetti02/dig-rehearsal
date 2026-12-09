@@ -118,27 +118,40 @@ export function buildStreet(coverage, lines, library, sharedClip = null) {
     b.position.set(x, h / 2, bz);
     group.add(b); buildings.push(b);
     parapets.push(new THREE.BoxGeometry(5.7, 0.24, d + 0.2).translate(x, h + 0.12, bz));
-    plinths.push(new THREE.BoxGeometry(5.6, 0.75, d + 0.1).translate(x, 0.125, bz));
+    plinths.push(new THREE.BoxGeometry(5.65, 1.15, d + 0.15).translate(x, -0.075, bz));
   }
-  const trimMat=new THREE.MeshStandardMaterial({color:0x666b70,roughness:.9});
-  const plinthMat=library.material('curb',{color:0x8e8b82,roughness:.92});
+  const trimMat=new THREE.MeshStandardMaterial({color:0x62676d,roughness:.88});
+  const plinthMat=library.material('curb',{color:0x8c887e,roughness:.92});
   const parapetMesh=new THREE.Mesh(mergeGeometries(parapets),trimMat);
   const plinthMesh=new THREE.Mesh(tiled(mergeGeometries(plinths),2,1),plinthMat);
   parapets.forEach(g=>g.dispose());plinths.forEach(g=>g.dispose());
   group.add(parapetMesh,plinthMesh);
-  // open ground around the street (a big square with a street-shaped hole) + retaining skirt down to -3 m
+  // open ground around the street (a big square with a street-shaped hole) + retaining skirt + solid subbase floor at -3 m
   const outer = new THREE.Shape([new THREE.Vector2(-100, -100), new THREE.Vector2(100, -100), new THREE.Vector2(100, 100), new THREE.Vector2(-100, 100)]);
   outer.holes.push(new THREE.Path([new THREE.Vector2(-30, -8), new THREE.Vector2(-30, 8), new THREE.Vector2(30, 8), new THREE.Vector2(30, -8)]));
-  const field = new THREE.Mesh(new THREE.ShapeGeometry(outer), new THREE.MeshStandardMaterial({ color: 0x7f8f6a, roughness: 0.96 }));
+  const fieldGeom = new THREE.ShapeGeometry(outer);
+  const fieldUv = fieldGeom.attributes.uv;
+  for (let i = 0; i < fieldUv.count; i++) fieldUv.setXY(i, fieldUv.getX(i) / 4, fieldUv.getY(i) / 4);
+  const field = new THREE.Mesh(fieldGeom, library.material('grass', { color: 0x778961, roughness: 0.96 }));
   field.rotation.x = -Math.PI / 2; field.position.y = -0.02;
   const skirtGeoms = [
-    new THREE.PlaneGeometry(60, 3).translate(0, -1.52, -8),
-    new THREE.PlaneGeometry(16, 3).rotateY(Math.PI / 2).translate(-30, -1.52, 0),
-    new THREE.PlaneGeometry(16, 3).rotateY(-Math.PI / 2).translate(30, -1.52, 0),
+    new THREE.PlaneGeometry(80, 3.04).translate(0, -1.52, -8.02),
+    new THREE.PlaneGeometry(80, 3.04).rotateY(Math.PI).translate(0, -1.52, 8.02),
+    new THREE.PlaneGeometry(16.04, 3.04).rotateY(Math.PI / 2).translate(-30.02, -1.52, 0),
+    new THREE.PlaneGeometry(16.04, 3.04).rotateY(-Math.PI / 2).translate(30.02, -1.52, 0),
   ];
-  const skirt = new THREE.Mesh(mergeGeometries(skirtGeoms), new THREE.MeshStandardMaterial({ ...clipped, color: 0x5c5145, roughness: 0.96 }));
+  const skirt = new THREE.Mesh(
+    tiled(mergeGeometries(skirtGeoms), 2.4, 1.2),
+    library.material('earth', { ...clipped, color: 0x564c41, roughness: 0.96, side: THREE.FrontSide }),
+  );
   skirtGeoms.forEach(g => g.dispose());
-  group.add(field, skirt);
+  const subbase = new THREE.Mesh(
+    tiled(new THREE.PlaneGeometry(60, 16), 2.4, 2.4),
+    library.material('gravel', { color: 0x4b453e, roughness: 0.97, side: THREE.FrontSide }),
+  );
+  subbase.rotation.x = -Math.PI / 2;
+  subbase.position.y = -3.02;
+  group.add(field, skirt, subbase);
 
   const overlay = new THREE.Group(), patches = [];
   const tile = new THREE.PlaneGeometry(1, 1);
@@ -149,10 +162,10 @@ export function buildStreet(coverage, lines, library, sharedClip = null) {
     patch.renderOrder = 1;
     patch.scale.set(band.maxX - band.minX, 16, 1);
     patch.position.set((band.minX + band.maxX) / 2, 0.06, 0);
-    const note = makeLabel(3, 0.5);
+    const note = makeLabel(2.6, 0.44);
     note.set(coverageLabels[band.status]);
     note.sprite.material.depthTest = true;
-    note.sprite.position.set(patch.position.x, 0.55, -6.8);
+    note.sprite.position.set(patch.position.x, 0.38, -7.35);
     overlay.add(patch, note.sprite);
     patches.push(patch);
   }
@@ -180,8 +193,6 @@ export function buildStreet(coverage, lines, library, sharedClip = null) {
       const nextSide=belowGround?THREE.FrontSide:THREE.DoubleSide;
       if(m.side!==nextSide){m.side=nextSide;m.needsUpdate=true;}
     }
-    field.visible=!belowGround;
-    skirt.visible=!belowGround;
     for(const {m,base} of soilMats) {
       if(transparent) m.color.copy(base).lerp(MUTED_SOIL,0.55);
       else m.color.copy(base);

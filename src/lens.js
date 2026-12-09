@@ -143,7 +143,11 @@ export function wireLens({ lens, camera, dom }) {
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const m = new THREE.Vector2(), p = new THREE.Vector3();
   let seen = false;
-  $('lensr').oninput = (e) => { lens.radius = +e.target.value; };
+  $('lensr').oninput = (e) => {
+    lens.radius = +e.target.value;
+    const out = $('lensrVal');
+    if (out) out.textContent = `${lens.radius.toFixed(1)} m`;
+  };
   dom.addEventListener('pointermove', (e) => {
     const r = dom.getBoundingClientRect();
     m.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);

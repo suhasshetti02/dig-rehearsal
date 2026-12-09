@@ -80,7 +80,11 @@ export function wireVoI({ scene, planner, lines, holes, calculate = computeVoI }
     invalidate(trench() ? 'Plan inputs changed. Request fresh guidance.' : '');
   }
   planner.onChange(changed);
-  $('hcost').oninput = changed;
+  $('hcost').oninput = () => {
+    const out = $('hcostVal');
+    if (out) out.textContent = (+$('hcost').value).toFixed(2);
+    changed();
+  };
   invalidate();
 
   const suggest = async () => {

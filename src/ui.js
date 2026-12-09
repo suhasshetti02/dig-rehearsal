@@ -32,11 +32,18 @@ export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths,
     };
   }
   let currentOverlay = overlay, currentClip = clip, currentSetOpacity = setOpacity, currentSyncCutaway = syncCutaway;
+  const setOut = (id, txt) => { const o = $(id); if (o) o.textContent = txt; };
   $('coverage').onchange = e => { currentOverlay.visible = e.target.checked; };
-  $('clip').oninput = (e) => { currentClip.constant = +e.target.value; currentSyncCutaway?.(); };
+  $('clip').oninput = (e) => {
+    const val = +e.target.value;
+    currentClip.constant = val;
+    setOut('clipVal', `${val.toFixed(1)} m`);
+    currentSyncCutaway?.();
+  };
   $('opacity').oninput = (e) => {
     const val = +e.target.value;
     currentSetOpacity(val);
+    setOut('opacityVal', val.toFixed(2));
     if ($('xray')) $('xray').checked = val < 1;
   };
   $('shells').onchange = (e) => shells.forEach((s) => { s.visible = e.target.checked; });

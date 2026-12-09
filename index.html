@@ -19,6 +19,7 @@
 
       <details open>
         <summary>View &amp; Inspection</summary>
+        <div id="viewState" class="view-state" aria-live="polite">Street overview · above grade</div>
         <div class="preset-grid" role="group" aria-label="Camera presets">
           <button id="viewStreet" type="button" class="primary">Street</button>
           <button id="viewSide" type="button">Side view</button>
@@ -26,8 +27,8 @@
           <button id="viewSection" type="button" disabled>Section</button>
         </div>
         <button id="viewReset" type="button">Reset view</button>
-        <label>Cut-away (slice ground)
-          <input id="clip" type="range" min="-8" max="8" step="0.1" value="8" /></label>
+        <div class="slider-label"><span>Cut-away (slice ground)</span><output id="clipVal">8.0 m</output></div>
+        <input id="clip" type="range" min="-8" max="8" step="0.1" value="8" />
         <div class="checks">
           <label class="row"><input id="xray" type="checkbox" /> See-through (X-ray)</label>
           <label class="row"><input id="shells" type="checkbox" checked /> Uncertainty shells</label>
@@ -36,8 +37,8 @@
           <label class="row" hidden><input id="truth" type="checkbox" /> Show true positions (debug)</label>
         </div>
         <div class="sliders-2col">
-          <label>Opacity<input id="opacity" type="range" min="0.05" max="1" step="0.05" value="1" /></label>
-          <label>Lens size<input id="lensr" type="range" min="0.8" max="3" step="0.1" value="1.8" /></label>
+          <label><span class="slider-label"><span>Opacity</span><output id="opacityVal">1.00</output></span><input id="opacity" type="range" min="0.05" max="1" step="0.05" value="1" /></label>
+          <label><span class="slider-label"><span>Lens size</span><output id="lensrVal">1.8 m</output></span><input id="lensr" type="range" min="0.8" max="3" step="0.1" value="1.8" /></label>
         </div>
         <div id="legend"></div>
       </details>
@@ -49,8 +50,8 @@
           <button id="clear">Clear</button>
         </div>
         <div class="sliders-2col">
-          <label>Width (m)<input id="twidth" type="range" min="0.6" max="2" step="0.1" value="1" /></label>
-          <label>Depth (m)<input id="tdepth" type="range" min="0.5" max="3" step="0.1" value="1.5" /></label>
+          <label><span class="slider-label"><span>Width</span><output id="twidthVal">1.0 m</output></span><input id="twidth" type="range" min="0.6" max="2" step="0.1" value="1" /></label>
+          <label><span class="slider-label"><span>Depth</span><output id="tdepthVal">1.5 m</output></span><input id="tdepth" type="range" min="0.5" max="3" step="0.1" value="1.5" /></label>
         </div>
         <label class="inline-num">Near-miss clearance (m)<input id="near" type="number" min="0" step="0.05" value="0.25"></label>
         <button id="sectiontoggle" aria-controls="sectionpane" aria-expanded="false" disabled>Inspect cross-section</button>
@@ -63,7 +64,7 @@
           <button id="suggest" disabled>Suggest hole (VoI)</button>
         </div>
         <div id="holes" class="status-line"></div>
-        <label>Test-hole cost<input id="hcost" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
+        <label><span class="slider-label"><span>Test-hole cost</span><output id="hcostVal">0.10</output></span><input id="hcost" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
         <button id="digtop" disabled>Dig top suggestion</button>
         <div id="voi" class="status-line"></div>
         <div id="plancompare" hidden></div>
