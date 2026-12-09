@@ -83,6 +83,20 @@ canvas { display: block; }
 #plancompare .cmp-note { grid-column: 1 / -1; color: #4a5d68; font-size: 10.5px; }
 
 .status-line { margin: 4px 0; font-size: 11.5px; line-height: 1.35; color: #263a45; }
+.status-line.error { color: #b42318; font-weight: 600; }
+.scenario-note { color: #556772; font-size: 10.5px; line-height: 1.3; margin: 2px 0 4px; }
+.scenario-list { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
+.sc-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 5px; background: #f2f6f8; border: 1px solid #d7e2e8; border-radius: 4px; font-size: 11px; }
+.sc-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; line-height: 1.25; }
+.sc-meta i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: none; }
+.sc-actions { display: flex; gap: 3px; flex: none; }
+#hud .sc-actions button { width: auto; margin: 0; padding: 2px 6px; font-size: 10.5px; }
+#hud .sc-actions button.danger { background: #fdecec; border-color: #f3b5b5; color: #9a1b1b; }
+.scenario-empty { font-size: 11px; color: #556772; padding: 4px 0; }
+.utility-form { margin: 6px 0; padding: 7px; background: #f3f7f9; border: 1px solid #c9d9e2; border-radius: 5px; }
+.utility-form .form-title { font-weight: 700; font-size: 11.5px; margin-bottom: 4px; color: #17303d; }
+.utility-form input[type=text], .utility-form input[type=number], .utility-form select { width: 100%; box-sizing: border-box; padding: 3px 5px; border: 1px solid #c3d0d8; border-radius: 4px; font-size: 11.5px; margin-top: 2px; background: #fff; }
+.muted-hint { color: #556772; font-size: 10.5px; font-weight: 400; }
 .hint { color: #556772; font-size: 11px; margin: 6px 0 0; }
 #hud [hidden] { display: none; }
 #debrief { white-space: pre-line; font-size: 11.5px; line-height: 1.35; margin-top: 6px; }

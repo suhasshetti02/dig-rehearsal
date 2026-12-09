@@ -80,8 +80,12 @@ function draw(canvas,d,selected) {
   for(let u=-6;u<=6;u+=2)text(String(u),X(u)-6,331,18,'#cddbe0');
   for(let y=0;y<=3;y++)text(y+' m',8,Y(-y)+6,17,'#eff7f7');
   text('Lateral offset (m)  ·  depth (m)',330,355,17,'#bcced4');
-  const cut=util.witness;
+  const cut=util?.witness;
   const status=p=>p.contact?'contact':p.clearance<=d.threshold?'near miss':'clear';
+  if (!util) {
+    text('No utilities modeled in this scenario',18,386,22);
+    return 'No utilities modeled in this scenario';
+  }
   text(`${util.id}   Ø ${fmt(util.diameter)} m   ·   ${cut?'est. depth '+fmt(-cut.y)+' m, offset '+fmt(cut.lateral)+' m':'estimate outside slice'}`,18,386,22);
   const estimate=util.estimated;
   text(`3D gap to slice   estimate ${fmt(estimate.clearance)} m (${status(estimate)})`+
@@ -123,7 +127,17 @@ export function createSectionView({scene,planner,lines,shells,coverage,execution
     if(id!==highlighted){highlighted=id;onSelect(id);}
   }
   const select=$('sectionutility');
-  for(const l of lines)select.add(new Option(l.id,l.id));
+  let syncedIds='';
+  function syncUtilities() {
+    const ids=lines.map(l=>l.id).join('|');
+    if(ids===syncedIds) return;
+    syncedIds=ids;
+    select.options.length=0;
+    for(const l of lines)select.add(new Option(l.id,l.id));
+    selected=lines.length?Math.min(selected,lines.length-1):0;
+    select.selectedIndex=selected;
+  }
+  syncUtilities();
   const model={
     canvas,get version(){return version;},get visible(){return visible;},
     open(value){visible=value;update();},
@@ -134,7 +148,8 @@ export function createSectionView({scene,planner,lines,shells,coverage,execution
       const frame=trenchFrame(execution.run.snapshot?.trench??planner.state);
       if(frame)model.move(fractionAtPoint(frame,point));
     },
-    next(){selected=(selected+1)%lines.length;update();},
+    next(){if(lines.length){selected=(selected+1)%lines.length;update();}},
+    syncUtilities,
     update,dispose(){frameLine.geometry.dispose();frameLine.material.dispose();sheet.removeFromParent();sheet.geometry.dispose();sheet.material.dispose();texture.dispose();}
   };
   $('sectiontoggle').onclick=()=>model.open(!visible);
@@ -144,6 +159,7 @@ export function createSectionView({scene,planner,lines,shells,coverage,execution
   if(planeToggle)planeToggle.onchange=e=>model.setPlaneVisible(e.target.checked);
   select.onchange=()=>{selected=select.selectedIndex;update();};
   function update(){
+    syncUtilities();
     const run=execution.run, enabled=!!planner.risk;
     if(!enabled)visible=false;
     if(enabled!==previousEnabled || visible!==previousVisible){
@@ -158,7 +174,7 @@ export function createSectionView({scene,planner,lines,shells,coverage,execution
     syncHighlight(lines[selected]?.id??null);
     const reveal=run.phase==='EXCAVATING' && run.progress>0 && fraction<=run.progress;
     const threshold=run.snapshot?.threshold??Number($('near').value);
-    const nextKey=[fraction,selected,run.phase,reveal,threshold].join('|');
+    const nextKey=[fraction,selected,run.phase,reveal,threshold,syncedIds].join('|');
     if(key===nextKey && revision===planner.revision)return;
     key=nextKey;revision=planner.revision;
     const data=sectionData({trench:run.snapshot?.trench??planner.state,fraction,lines,shells,coverage,

@@ -1,191 +1,235 @@
-# Dig Rehearsal
+# DigRehearsal
 
-**Uncertainty-aware 3D & WebXR underground utility excavation simulator with interactive inspection, Bayesian test-hole updates, and Value-of-Information guidance.**
+**Uncertainty-aware 3D & WebXR underground utility excavation planning and rehearsal simulator with interactive inspection, Bayesian test-hole updating, Value-of-Information guidance, and custom scenario management.**
 
-A browser-based 3D and WebXR rehearsal environment built with Three.js and Vite for planning trenches around buried utilities (`water`, `sewer`, `power`, `fibre`). Users inspect utility records, reliability grades, and record coverage bands, explore underground infrastructure via cutaway, side-view, X-ray, and vertical cross-section tools, dig virtual test holes that update correlated Gaussian beliefs, compare Value-of-Information (VoI) trench recommendations, and commit excavations with progressive reveal and debrief scoring.
+Built for *Computer Graphics and Virtual Reality (CS373IA)*, Semester VII.
 
-Project for *Computer Graphics and Virtual Reality (CS373IA)*, Semester VII.
-
-> **Disclaimer:** This is a synthetic rehearsal and research visualization tool. It does not detect real-world utilities and must not be used to make real excavation decisions. Field verification and professional utility locating are always required.
+> **Disclaimer:** DigRehearsal is a synthetic academic rehearsal and visualization tool. All utilities, soil strata, coverage bands, and consequence weights are synthetic models. It does not detect real underground infrastructure and must never be used to plan real-world excavations.
 
 ---
 
-## Table of Contents
+## 1. Project Overview
 
-- [Key Capabilities](#key-capabilities)
-- [Quick Start](#quick-start)
-- [Desktop Controls & Viewing Modes](#desktop-controls--viewing-modes)
-- [VR Controls & Workflow](#vr-controls--workflow)
-- [Simulation & Mathematical Model](#simulation--mathematical-model)
-- [Project Structure](#project-structure)
-- [Testing & Build](#testing--build)
-- [Known Limitations](#known-limitations)
+DigRehearsal models the decision-making challenge of excavating trenches in urban streets where buried utility records (`water`, `sewer`, `power`, `fibre`) vary in positional quality and depth completeness. Users inspect underground utilities in 3D and WebXR, drill virtual test holes to update correlated Gaussian beliefs, evaluate Value-of-Information (VoI) recommendations, compare current vs shifted trench plans, commit excavations with progressive hidden-truth reveal, and create or import custom utility scenarios.
 
----
+## 2. Problem Statement
 
-## Key Capabilities
+Subsurface excavation frequently suffers from utility strikes because:
+- Utility records have varying positional accuracy (from rough records-only Grade D to exposed Grade A) and sometimes omit depth entirely.
+- Record coverage can vary across a street corridor (`Documented`, `Partial`, `No local records`).
+- Deterministic drawings hide positional uncertainty, leading planners to treat nominal lines as exact.
 
-| Area | Implemented Features |
-|---|---|
-| **3D Street & Soil Environment** | Asphalt road with markings, gutters, crosswalks, curbs, sidewalks, drainage grates, manholes, grounded buildings, and five synthetic teaching soil strata (`Topsoil`, `Compacted soil`, `Sandy soil`, `Clay-rich soil`, `Gravel / aggregate`) with procedural `128×128` textures. |
-| **Solid Utilities & Identification** | Solid cylindrical pipe/cable meshes (`water`, `sewer`, `power`, `fibre`), broken core for missing-depth records (`fibre-4`), translucent uncertainty shells, staggered distance-aware world-space labels with leader lines, and click/controller selection cards. |
-| **Viewing & Inspection Modes** | Four camera presets (**Street**, **Side view**, **X-ray**, **Section**) + **Reset view**, continuous cut-away slice with solid vertical soil cap, ground opacity slider, mouse/controller X-ray lens with depth ruler, and interactive 2D/3D vertical cross-section. |
-| **Uncertainty & Test Holes** | Correlated Gaussian lateral/vertical belief model (`belief.js`), quality grades `D`–`A`, color-coded clickable test-hole markers (up to 5 per scenario), and local Kalman/Gaussian updates on utility contact. |
-| **Risk & Value-of-Information (VoI)** | Monte Carlo strike-risk estimation (`400` samples), VoI candidate test-hole ranking, before-and-after **Apply Best Plan** comparison card + 3D cyan recommended-trench preview, and stale-revision protection. |
-| **Excavation & Debrief** | Lockable commitment workflow, 5-second progressive soil removal and hidden-truth reveal, strike/near-miss markers and consequence messages, decision vs realized loss scoring, and deterministic replay. |
-| **WebXR Support** | Single `#VRButton` entry point, dual controller ray pointers, trigger selection/placement, grip X-ray lens, A/X mode cycling, B/Y VoI suggestion, thumbstick teleportation, and world-space interactive VR panel. |
+## 3. Main Objectives
 
----
+1. Visualize buried utility records, missing-depth indicators, coverage zones, and 3D positional uncertainty envelopes in a coherent street-and-strata scene.
+2. Separate **recorded**, **estimated**, **observed**, and **hidden simulation truth** paths without leaking ground truth into planning views.
+3. Combine correlated Gaussian priors, Bayesian test-hole updates, Monte Carlo strike-risk estimation, and VoI guidance on shared 3D capsule-box geometry.
+4. Support both desktop 3D (above-grade and below-road inspection) and WebXR immersive VR interaction.
+5. Enable user-authored custom utilities and reproducible JSON scenario import/export with client-side persistence.
 
-## Quick Start
+## 4. Features
 
-### Prerequisites
-- **Node.js 18+** (`node -v`)
-- A **Chromium-based browser** (Chrome, Chromium, Edge, Brave) with WebGL2 enabled
-- Optional for VR testing without a headset: **Immersive Web Emulator** browser extension
+- **3D Street & Soil Environment:** Asphalt road, lane markings, gutters, crosswalks, curbs, sidewalks, drainage grates, manhole covers/service hatches, grounded surrounding buildings, retaining skirt, and five synthetic soil strata (`Topsoil`, `Compacted soil`, `Sandy soil`, `Clay-rich soil`, `Gravel / aggregate`) with deterministic procedural `128×128` textures.
+- **Solid & Missing-Depth Utilities:** Cylindrical pipe/cable cores (`water`, `sewer`, `power`, `fibre`), segmented/broken geometry for missing-depth lines (`depthAvailable: false`), translucent uncertainty shells, distance-aware floating labels with leader lines, and click/VR selection cards.
+- **Desktop Viewing & Inspection Modes:** **Street**, **Side view** (cutaway), **X-ray**, **Section**, and **Reset view** presets; free orbit above and below the road (`setBelowGround` automatically fades soil and hides the field/skirt below grade); continuous cut-away slider (`-8` to `+8 m`) with solid vertical soil cap; ground opacity slider; and ellipsoid X-ray lens with depth ruler and target beacon.
+- **Custom Scenario & Utility Manager:** Add, edit, and delete utilities via numeric coordinates or interactive street path picking; versioned `schemaVersion: 1` JSON import/export (planning records only, never exporting hidden truth); built-in example scenario (`examples/custom-scenario.json`); and `localStorage` persistence.
+- **Risk, Test Holes & VoI Guidance:** 400-sample Monte Carlo strike-risk estimation, up to 5 test holes per scenario with local Gaussian/Kalman updates, Value-of-Information test-hole ranking, side-by-side **Current vs Recommended plan** comparison, cyan 3D shifted-trench preview, and stale-revision guards.
+- **Cross-Section, Excavation & Debrief:** Perpendicular 2D/3D cross-section viewer with 3D trench clearance, locked excavation confirmation, 5-second progressive soil reveal, strike/near-miss markers, and decision vs realized loss debrief with in-session replay.
+- **WebXR Support:** Single `#VRButton` entry point, dual controller ray pointers, world-space canvas VR menu (`vrpanel.js`), trigger selection/placement, grip X-ray lens, A/X mode cycling, B/Y VoI suggestion, and thumbstick teleportation.
 
-### Installation & Commands
+## 5. Technology Stack
 
-```bash
-git clone https://github.com/suhasshetti02/dig-rehearsal.git
-cd dig-rehearsal
-npm install
-npm run dev      # Start development server (default: http://localhost:5173)
-```
+- **3D & WebXR Engine:** [Three.js](https://threejs.org/) (`^0.170.0`) (`WebGLRenderer`, `OrbitControls`, `VRButton`, custom GLSL `onBeforeCompile` lens/cutout shaders)
+- **Build & Dev Server:** [Vite](https://vitejs.dev/) (`^5.4.0`)
+- **Language & Runtime:** Vanilla ES Modules (JavaScript), HTML5, CSS3, Node.js (`node --test`)
 
-Other npm scripts:
-
-```bash
-npm run build    # Production bundle in dist/
-npm run preview  # Serve the production build locally
-```
-
-Query parameters:
-- `?seed=2` — Generate a different seeded street layout (e.g., `http://localhost:5173/?seed=2`).
-- `?debug=1` — Expose the debug checkbox to toggle true utility paths during planning.
-
----
-
-## Desktop Controls & Viewing Modes
-
-The collapsible left control panel (`Hide` / `Controls`) groups all tools into four sections plus a persistent risk/coverage banner:
-
-### 1. View & Inspection
-- **Camera Presets**:
-  - **Street**: Default above-grade street overview with orbit bounds preventing accidental clipping below ground.
-  - **Side view**: Slices the foreground (`clip = -4.2 m`) and frames the vertical 5-layer soil cutaway wall and all five solid cylindrical utilities by depth.
-  - **X-ray**: Elevated see-through ground view (`opacity = 0.25`) with muted soil and faint coverage bands.
-  - **Section**: Opens the interactive cross-section view (enabled once a trench is planned) and frames the trench station.
-  - **Reset view**: Restores default Street overview settings.
-- **Sliders & Toggles**: **Cut-away** (`-8` to `+8 m`), **See-through (X-ray)**, **Opacity**, **Uncertainty shells**, **X-ray lens (mouse)** + **Lens size**, and **Record coverage**.
-- **Interactive Selection**: Click any pipe, floating label, test-hole marker, or legend item to highlight it and open its compact inspection card in the HUD.
-
-### 2. Trench Planning
-- Click **Plan trench**, then click two points on the street slab (`|x| ≤ 30 m`, `|z| ≤ 8 m`).
-- Adjust **Width (m)** (`0.6–2.0 m`), **Depth (m)** (`0.5–3.0 m`), and **Near-miss clearance (m)** (`0.25 m` default).
-- Click **Inspect cross-section** to inspect the perpendicular slice along any trench station, toggle the **3D plane**, and read 3D surface-to-trench clearance.
-
-### 3. Risk & Guidance
-- Click **Test hole** to place up to 5 investigation holes (budget `5`). Holes contacting a utility update its belief locally.
-- Click **Suggest hole (VoI)** to rank candidate hole positions and compute the best sideways shift (`-2, -1, 0, +1, +2 m`).
-- Review the **Current plan vs Recommended plan** comparison card and cyan 3D preview footprint, then click **Apply best plan** or **Cancel**.
-
-### 4. Excavation
-- Click **Commit excavation** → **Confirm and excavate** to lock the plan, excavate progressively over 5 seconds, reveal hidden truth paths inside the trench, and view the post-excavation debrief.
-- Click **Reset scenario** (or reload) to start fresh.
-
----
-
-## VR Controls & Workflow
-
-Click **Enter VR** (`#VRButton`) with a WebXR headset or the Immersive Web Emulator extension:
-
-| Controller Input | Action |
-|---|---|
-| **Trigger** | Select hovered VR panel button; in *Inspect* mode select a utility/label (or section station if open); in *Trench* / *Hole* mode place a point on the street |
-| **Grip (hold)** | Activate the X-ray lens along the controller ray |
-| **A / X button** | Cycle mode: *Inspect* → *Plan trench* → *Test hole* |
-| **B / Y button** | Run Value-of-Information test-hole guidance |
-| **Thumbstick press** | Teleport reference space to the aimed point on the street |
-
----
-
-## Simulation & Mathematical Model
-
-- **Unified 3D Geometry (`geometry.js`)**: Utilities are modeled as piecewise linear capsules (`radius`: water `0.12 m`, sewer `0.20 m`, power `0.08 m`, fibre `0.05 m`), trenches as oriented boxes (`width × depth`), and test holes as vertical cylinders (`radius = 1.5 m`, `depth = 3.0 m`). Both collision risk and cross-section clearance share the same segment-to-box math.
-- **Correlated Uncertainty (`belief.js`)**: Independent lateral (`z`) and vertical (`y`, `0.5×` lateral SD) Gaussian fields with exponential correlation (`ℓ = 10 m`) and quality-level priors (`D: 0.8 m`, `C: 0.5 m`, `B: 0.25 m`, `A: 0.03 m`). Measurement updates apply `0.03 m` observation noise.
-- **Data Coverage & Missing Depth (`coverage.js`, `utilities.js`)**: Two seeded bands mark `Partial` (amber) and `No local records` (violet) zones independently of utility grade. `fibre-4` lacks recorded depth (`depthAvailable: false`), rendered as a segmented core with `"Depth not recorded"` until updated by a test hole.
-- **Losses & Scoring (`voi.js`, `excavation.js`)**: Decision and realized losses combine hole costs, `0.05` per trench metre, and consequence weights (`water: 6`, `sewer: 4`, `fibre: 3`, `power: 9`; plus `1` per near miss for realized loss).
-
----
-
-## Project Structure
+## 6. System Architecture
 
 ```text
 dig-rehearsal/
-├─ index.html                Application shell and 4-section HUD layout
-├─ package.json              Dependencies (three, vite) and npm scripts
-├─ README.md                 Project documentation
+├─ index.html                  Application shell, 5-section HUD, and cross-section pane
+├─ package.json                Dependencies (three, vite) and npm scripts
+├─ README.md                   Documentation
+├─ FINAL_AUDIT_REPORT.md       Comprehensive audit, validation, and readiness report
+├─ examples/
+│  └─ custom-scenario.json     Sample schemaVersion 1 custom scenario dataset
+├─ docs/screenshots/           Captured production-build visual verification images
+├─ scripts/
+│  └─ validate-browser.mjs     Automated 31-step headless Chromium CDP E2E & screenshot script
 ├─ src/
-│  ├─ main.js                Renderer, lighting, camera presets, selection, render loop
-│  ├─ materials.js           Soil strata palette, surface/pipe finishes, procedural textures
-│  ├─ street.js              Road, sidewalks, gutters, buildings, cutaway soil cap, coverage bands
-│  ├─ utilities.js           Seeded utility generator, quality levels, truth vs recorded paths
-│  ├─ belief.js              Correlated Gaussian belief model, sampling, Bayesian updates
-│  ├─ geometry.js            3D capsule-box/cylinder collision and clearance geometry
-│  ├─ coverage.js            Seeded coverage band classification and footprint checks
-│  ├─ scenario.js            Street bounds and sideways trench shifting
-│  ├─ uncertainty.js         Solid utility meshes, uncertainty shells, distance-aware labels
-│  ├─ labels.js              Canvas sprite label builder and 3-state depth formatter
-│  ├─ lens.js                Ellipsoid X-ray lens shader, depth ruler, and target beacon
-│  ├─ risk.js                Monte Carlo strike-risk estimator
-│  ├─ trench.js              Trench planner state, revisions, risk strip visuals
-│  ├─ trenchui.js            Trench DOM controls and risk summary formatting
-│  ├─ testholes.js           Test-hole execution, color-coded markers, belief updates
-│  ├─ voi.js                 Value-of-Information engine and best sideways plan search
-│  ├─ voiview.js             VoI overlay, before/after comparison card, 3D recommended preview
-│  ├─ crosssection.js        Exact perpendicular slice polygons and shell intersections
-│  ├─ sectionview.js         2D canvas cross-section plot and translucent 3D section sheet
-│  ├─ excavation.js          Locked excavation state machine and loss scoring
-│  ├─ excavationview.js      Progressive soil reveal, strike/near-miss markers, debrief
-│  ├─ ui.js                  View controls, collapsible panel, legend, utility info card
-│  ├─ vr.js                  WebXR controller rays, teleport, lens, utility picking
-│  ├─ vrpanel.js             World-space interactive VR menu and canvas renderer
-│  └─ style.css              Responsive HUD, comparison card, and section pane styling
-└─ test/
-   ├─ coverage.test.js       Coverage bands, missing-depth lens, and risk isolation tests
-   ├─ crosssection.test.js   Slice geometry, oblique cuts, clearance, and truth-guard tests
-   ├─ excavation.test.js     Commitment immutability, progression, scoring, and clipping tests
-   ├─ geometry.test.js       Segment-to-trench and cylinder collision edge-case tests
-   ├─ inspection.test.js     Render order, solid cores, cutaway cap, lens, and X-ray sync tests
-   ├─ labels.test.js         Label separation, depth states, test-hole cards, and VoI cancel tests
-   ├─ materials.test.js      Strata ordering, finish contrast, texture reuse, and disposal tests
-   ├─ scenario.test.js       Revisions, invalidation, replay, and Apply Best Plan endpoint tests
-   ├─ uncertainty.test.js    Covariance, Bayesian updates, shell vertices, and sampler tests
-   └─ vr.test.js             VR review/confirm, debrief, UV picking, and sprite raycast tests
+│  ├─ main.js                  Renderer, lights, OrbitControls, presets, building collision, loop
+│  ├─ materials.js             Strata palette, surface/pipe finishes, procedural DataTextures
+│  ├─ street.js                Street geometry, buildings, cutaway cap, coverage bands, below-ground fade
+│  ├─ utilities.js             Seeded utility generator, quality grades D–A, utility types
+│  ├─ scenarioschema.js        Scenario validation, JSON import/export, station builder, persistence
+│  ├─ scenariomanager.js       Scenario & Utilities HUD editor, path picker, import/export UI
+│  ├─ scenario.js              Street bounds (|x| <= 30, |z| <= 8) and sideways trench shifting
+│  ├─ belief.js                Correlated Gaussian prior, Cholesky sampling, Bayesian updates
+│  ├─ geometry.js              Unified 3D capsule-box and capsule-cylinder distance/contact math
+│  ├─ coverage.js              Seeded coverage bands and trench footprint coverage check
+│  ├─ uncertainty.js           Pipe/shell/truth/label meshes, dynamic setLines(), label decluttering
+│  ├─ labels.js                CanvasTexture sprite labels and 3-state depth descriptions
+│  ├─ lens.js                  Ellipsoid X-ray lens shader, depth ruler, and depth beacon
+│  ├─ risk.js                  Monte Carlo mapped strike-risk estimator
+│  ├─ trench.js                Trench planner state, immutable revisions, risk strip preview
+│  ├─ trenchui.js              Trench DOM controls and escaped risk summary rendering
+│  ├─ testholes.js             Test-hole budget, placement, hit detection, belief updates
+│  ├─ voi.js                   Value-of-Information engine and sideways shift search
+│  ├─ voiview.js               VoI markers, comparison card, 3D recommended-trench preview
+│  ├─ crosssection.js          Exact perpendicular slice polygons and shell intersections
+│  ├─ sectionview.js           2D cross-section canvas plot and translucent 3D section sheet
+│  ├─ excavation.js            Locked excavation state machine, strike/near-miss evaluation, scoring
+│  ├─ excavationview.js        Progressive trench soil reveal, markers, debrief, in-session replay
+│  ├─ ui.js                    View controls, legend, utility cards, HTML escaping
+│  ├─ vr.js                    WebXR session, controller rays, teleport, lens, picking
+│  ├─ vrpanel.js               World-space interactive VR menu canvas & UV button picking
+│  └─ style.css                Responsive HUD, scenario list/form, comparison, and section styles
+└─ test/                       Automated Node unit/integration tests (69 tests across 11 files)
 ```
 
----
+## 7. Data Generation and Scenario Management
 
-## Testing & Build
+- **Seeded Default Generator (`utilities.js`):** Generates 5 utilities (`water-0`, `sewer-1`, `fibre-2`, `power-3`, `fibre-4`) along `x ∈ [-28, 28]` using `mulberry32(seed)`. `fibre-4` has `depthAvailable: false` (missing recorded depth), while `quality` (`D`–`A`) independently controls positional uncertainty (`σ`).
+- **Four-State Information Separation:**
+  1. *Recorded:* Original synthetic map records (or omitted depth when `depthAvailable: false`).
+  2. *Estimated:* Posterior mean/SD (`belief.z`, `belief.y`) shown in cores, shells, lens, and cross-section.
+  3. *Observed:* Test-hole contact readings (`Δz`, `Δy`) with `0.03 m` measurement noise.
+  4. *Hidden Simulation Truth:* Sampled from the prior at scenario generation; never exposed to planning risk, VoI, labels, or exported JSON, and revealed progressively only during excavation (or via `?debug=1`).
+- **Custom Scenario Manager (`scenarioschema.js`, `scenariomanager.js`):** Supports adding, editing, and deleting utilities (disabled once excavation is committed), interactive street path picking, transactional JSON import/export, and `localStorage` persistence (`dig-rehearsal:scenario:v1`).
 
-Run the Node unit/integration test suite (64 tests across 10 test files):
+## 8. Mathematical & Simulation Models
 
+### Gaussian Uncertainty Modelling (`belief.js`)
+Each utility has independent lateral (`z`) and vertical (`y`, scaled by `0.5`) zero-mean Gaussian offset fields over control stations `xs` with exponential covariance $C(x_i, x_j) = \sigma^2 \exp(-|x_i - x_j| / \ell)$, correlation length $\ell = 10\text{ m}$, and priors by quality grade (`D: 0.80 m`, `C: 0.50 m`, `B: 0.25 m`, `A: 0.03 m`). Uncertainty shells visualize $\pm 1.5\text{ SD}$ around the estimated core (clearly presented as a visual uncertainty envelope rather than a formal confidence claim).
+
+### Bayesian Updates (`belief.js`, `testholes.js`)
+When a test hole (`radius = 1.5 m`, `depth = 3.0 m`) contacts a utility's hidden truth, noisy offsets ($\sigma_m = 0.03\text{ m}$) are observed at interpolation weights $h(x)$ and applied via exact rank-1 Kalman/Gaussian updates (`observeAxis`) with symmetry/PSD clamping. Empty test holes consume budget without altering beliefs.
+
+### Monte Carlo Risk Estimation (`risk.js`)
+Evaluates `400` deterministic-seed samples drawn via Cholesky factorization (`sampleAxis`) from the current posterior belief. Computes per-utility strike probabilities, per-segment probabilities along the trench, and the overall probability of striking **at least one** mapped utility (union across lines per sample, not additive summation). Unmapped utilities and unrecorded coverage areas remain explicitly unquantified.
+
+### Value of Information (`voi.js`)
+Evaluates candidate test-hole positions around the trench across `OUTER = 100` prior draws and `INNER = 20` posterior replanning draws across candidate sideways shifts (`-2, -1, 0, +1, +2 m`), ranking candidates by $\text{Net VoI} = \text{VoI} - \text{holeCost}$ without reading hidden `truth`.
+
+### Collision Detection & Scoring (`geometry.js`, `excavation.js`)
+Utilities are piecewise linear capsules (`radius`: water `0.12 m`, sewer `0.20 m`, power `0.08 m`, fibre `0.05 m`) tested against oriented trench boxes (`width × depth`) and cylindrical test holes using convex residual bisection (`52` iterations). Both decision loss and realized loss add investigation cost + `0.05` per trench metre + consequence weights (`water: 6`, `sewer: 4`, `fibre: 3`, `power: 9`; plus `1` per near miss for realized loss).
+
+## 9. Computer Graphics & WebXR Integration
+
+- **Graphics Techniques:** Procedural `128×128` `DataTexture` generation (`materials.js`), world-space planar UV tiling (`tiled`), world-Z clipping plane with moving vertical soil cap (`street.js`), custom GLSL fragment discard in `onBeforeCompile` for the ellipsoid X-ray lens and progressive trench soil cutout (`lens.js`), backface-culled translucent below-ground rendering (`setBelowGround`), distance-scaled sprite labels with building occlusion raycasting (`uncertainty.js`), and synchronized 2D/3D cross-section canvas textures (`sectionview.js`).
+- **WebXR (`vr.js`, `vrpanel.js`):** Uses Three.js `VRButton` as the single XR entry control. Supports controller raycasting against the world-space `960×720` canvas menu, utilities/labels, and street plane; grip-activated X-ray lens; A/X mode cycling; B/Y VoI guidance; and thumbstick-press reference-space teleportation.
+
+## 10. Installation & Running
+
+### Prerequisites
+- **Node.js 18+**
+- A Chromium-based browser with WebGL2 enabled
+
+### Commands
 ```bash
-node --test test/*.test.js
+npm install
+npm run dev      # Start Vite dev server (http://localhost:5173)
+npm run build    # Build production bundle in dist/
+npm run preview  # Preview production bundle (http://localhost:4173)
 ```
 
-Run the production build:
+Query parameters:
+- `?seed=2` — Load default scenario with seed `2` (bypasses `localStorage` custom scenario).
+- `?debug=1` — Reveal the debug checkbox to display true utility paths during planning.
+
+## 11. Desktop & VR Controls
+
+### Desktop Controls
+- **Orbit / Go Below Road:** Left-drag to orbit (polar angle up to `0.95π`, allowing full inspection below road level where soil automatically becomes translucent), right-drag to pan, mouse wheel to zoom (`1.0–42 m`).
+- **View Presets:** **Street**, **Side view**, **X-ray**, **Section**, and **Reset view**, plus **Cut-away**, **See-through (X-ray)**, **Opacity**, **Uncertainty shells**, **X-ray lens (mouse)**, and **Record coverage**.
+- **Planning & Excavation:** **Plan trench** (click start & end on street) → adjust **Width / Depth / Near-miss** → **Inspect cross-section** → **Test hole** / **Suggest hole (VoI)** → **Apply best plan** → **Commit excavation** → **Confirm and excavate** → **Replay this seed**.
+- **Scenario & Utilities:** Expand **Scenario & Utilities** to add/edit/delete utilities, pick path waypoints on the street, load the built-in example, or import/export JSON.
+
+### VR Controls
+- **Trigger:** Click VR panel button; select utility/label in Inspect mode (or section station when open); place trench/test-hole point on street.
+- **Grip (hold):** Project the X-ray lens along the controller ray.
+- **A / X:** Cycle interaction mode (*Inspect* → *Plan trench* → *Test hole*).
+- **B / Y:** Compute Value-of-Information guidance.
+- **Thumbstick Press:** Teleport on the street slab.
+
+## 12. Custom Scenario JSON Format (`schemaVersion: 1`)
+
+See [`examples/custom-scenario.json`](examples/custom-scenario.json) for a complete working example.
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Example Multi-Utility Crossing",
+  "seed": 7,
+  "coverage": [
+    { "status": "partial", "minX": -16, "maxX": -9 },
+    { "status": "none", "minX": 4, "maxX": 12 }
+  ],
+  "utilities": [
+    {
+      "id": "water-main",
+      "type": "water",
+      "diameter": 0.30,
+      "depthAvailable": true,
+      "depth": 1.35,
+      "quality": "B",
+      "sigma": 0.25,
+      "waypoints": [
+        { "x": -28, "z": 2.4 },
+        { "x": -4, "z": 1.9 },
+        { "x": 28, "z": 2.5 }
+      ]
+    }
+  ]
+}
+```
+
+Validation rules:
+- `schemaVersion`: must be `1` (payload limit `512 KB`, `1–50` utilities).
+- `id`: unique `1–40` chars (`[A-Za-z0-9][A-Za-z0-9._-]*`).
+- `type`: `water | sewer | power | fibre`; `quality`: `A | B | C | D`.
+- `diameter`: `0.02–1.50 m` (or `radius`); `sigma`: `0.01–2.50 m`.
+- `depth`: `0.10–3.00 m` when `depthAvailable: true` (optional `nominalDepth` when `depthAvailable: false`).
+- `waypoints`: `2–100` `{ x, z }` coordinates within `|x| <= 30`, `|z| <= 8`, spanning `>= 1.0 m` along `x` with `>= 0.2 m` spacing between station `x` coordinates.
+
+## 13. Testing Instructions
 
 ```bash
+# Run all 69 automated unit and integration tests
+npm test
+# or: node --test test/*.test.js
+
+# Run the production build and 31-step headless Chromium E2E validation + screenshot suite
 npm run build
+node scripts/validate-browser.mjs
 ```
 
----
+## 14. Project Screenshots
 
-## Known Limitations
+Captured from the production build (`npm run build` + `vite preview`) in `docs/screenshots/`:
 
-- **Synthetic data**: All utilities, strata, coverage bands, and consequence weights are synthetic training models; unmapped utilities are not modeled.
-- **Negative test holes**: A test hole that makes no contact with a modeled utility does not update beliefs.
-- **Main-thread VoI computation**: VoI ranking evaluates candidate holes on the main thread and briefly takes a couple of seconds for long trenches.
-- **VR validation scope**: Live WebXR headset/controller rendering in a real physical headset has not been tested; VR validation consists of unit tests (`test/vr.test.js`) and desktop browser checks.
+| View | Screenshot |
+|---|---|
+| Default Street View | [`docs/screenshots/01-street-view.png`](docs/screenshots/01-street-view.png) |
+| Underground Side Inspection | [`docs/screenshots/02-underground-side-view.png`](docs/screenshots/02-underground-side-view.png) |
+| X-Ray Visualization | [`docs/screenshots/03-xray-view.png`](docs/screenshots/03-xray-view.png) |
+| Missing-Depth Inspection | [`docs/screenshots/05-missing-depth-inspection.png`](docs/screenshots/05-missing-depth-inspection.png) |
+| Trench Risk & Cross-Section | [`docs/screenshots/10-cross-section.png`](docs/screenshots/10-cross-section.png) |
+| VoI Recommendation & Comparison | [`docs/screenshots/08-voi-recommendation.png`](docs/screenshots/08-voi-recommendation.png) |
+| Excavation Debrief | [`docs/screenshots/12-excavation-debrief.png`](docs/screenshots/12-excavation-debrief.png) |
+| Custom Scenario & Added Utility | [`docs/screenshots/14-custom-utility-scene.png`](docs/screenshots/14-custom-utility-scene.png) |
+
+## 15. Current Limitations
+
+- **Synthetic Training Model:** Utilities, soil strata, coverage bands, and consequence weights are synthetic; unmapped third-party utilities are not modeled.
+- **Station-Indexed Paths:** The Gaussian belief field parameterizes utilities as `z(x), y(x)` along strictly increasing `x` stations along the street corridor (purely north-south cross-street lines with constant `x` are rejected by validation).
+- **Zero-Contact Test Holes:** Test holes that do not intersect a modeled pipe do not perform negative-evidence belief updates.
+- **Main-Thread VoI:** Candidate test-hole VoI sweeps run synchronously per candidate (yielding via `setTimeout` between candidates) and can take a few seconds for long trenches.
+- **VR Hardware Scope:** Automated WebXR unit tests (`test/vr.test.js`) and desktop browser fallback checks (`#VRButton`) were executed; live Immersive Web Emulator extension playback and physical VR headset testing could not be executed in this environment.
+
+## 16. Future Scope
+
+- Offloading Monte Carlo risk and VoI sweeps to a Web Worker for zero-jank UI during large scenarios.
+- Extending the Gaussian process parameterization from `x`-indexed functions to arc-length parameterization `s` to support arbitrary 2D curves and perpendicular street crossings.
+- Negative-evidence Bayesian updates when a test hole misses a utility within its cylindrical footprint.
+- In-VR scenario selector to switch saved custom scenarios directly inside a headset session.

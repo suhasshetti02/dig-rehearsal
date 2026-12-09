@@ -11,22 +11,25 @@ const LENS_DEPTH = -0.8, VERTICAL_REACH = 0.72;
 export function createLens(mats, scene, coverage = [], report = () => {}, onSelect = () => {}) {
   const uniforms = { uLens: { value: new THREE.Vector3(0, -100, 0) }, uLensR: { value: 0 } };
   const digFrame = { value: new THREE.Vector4() }, digSize = { value: new THREE.Vector3() };
-  for (const m of mats) {
-    m.onBeforeCompile = (sh) => {
-      sh.uniforms.digFrame = digFrame;
-      sh.uniforms.digSize = digSize;
-      sh.uniforms.uLens = uniforms.uLens;
-      sh.uniforms.uLensR = uniforms.uLensR;
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLensPos;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLensPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLensPos;\nuniform vec3 uLens;\nuniform float uLensR;\nuniform vec4 digFrame; uniform vec3 digSize;')
-        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nvec2 dp = vLensPos.xz - digFrame.xy; float along = dot(dp,digFrame.zw); if (digSize.x > 0.0 && along >= 0.0 && along <= digSize.x && abs(dot(dp,vec2(-digFrame.w,digFrame.z))) <= digSize.y && vLensPos.y >= -digSize.z) discard;\nvec3 ld = vLensPos - uLens; ld.y *= ${VERTICAL_REACH}; if (uLensR > 0.0 && length(ld) < uLensR) discard;`);
-    };
-    m.customProgramCacheKey = () => 'lens';
-    m.needsUpdate = true;
+  function attachMaterials(list = []) {
+    for (const m of list) {
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.digFrame = digFrame;
+        sh.uniforms.digSize = digSize;
+        sh.uniforms.uLens = uniforms.uLens;
+        sh.uniforms.uLensR = uniforms.uLensR;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vLensPos;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLensPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vLensPos;\nuniform vec3 uLens;\nuniform float uLensR;\nuniform vec4 digFrame; uniform vec3 digSize;')
+          .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nvec2 dp = vLensPos.xz - digFrame.xy; float along = dot(dp,digFrame.zw); if (digSize.x > 0.0 && along >= 0.0 && along <= digSize.x && abs(dot(dp,vec2(-digFrame.w,digFrame.z))) <= digSize.y && vLensPos.y >= -digSize.z) discard;\nvec3 ld = vLensPos - uLens; ld.y *= ${VERTICAL_REACH}; if (uLensR > 0.0 && length(ld) < uLensR) discard;`);
+      };
+      m.customProgramCacheKey = () => 'lens';
+      m.needsUpdate = true;
+    }
   }
+  attachMaterials(mats);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.95, 1.0, 48).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0x7ee6ff, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthTest: false }),
@@ -81,6 +84,8 @@ export function createLens(mats, scene, coverage = [], report = () => {}, onSele
       digSize.value.set(f.L*progress,f.half,f.depth);
     },
     setLines(ls) { lines = ls; },
+    setCoverage(next) { coverage = next; },
+    attachMaterials,
     show(p) {                                       // p = point on the ground; the lens sits just below it
       uniforms.uLens.value.set(p.x, LENS_DEPTH, p.z);
       uniforms.uLensR.value = lens.radius;

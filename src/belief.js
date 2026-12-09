@@ -7,7 +7,12 @@ export function cholesky(A) {
   for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) {
     let s = A[i][j];
     for (let k = 0; k < j; k++) s -= L[i][k] * L[j][k];
-    L[i][j] = i === j ? Math.sqrt(s) : s / L[j][j];
+    if (i === j) {
+      if (s < -1e-9) throw new RangeError('Covariance matrix is not positive semidefinite');
+      L[i][j] = Math.sqrt(Math.max(1e-15, s));
+    } else {
+      L[i][j] = s / L[j][j];
+    }
   }
   return L;
 }
@@ -23,6 +28,9 @@ export function weights(xs, x) {
 }
 const cov = (xs, s) => xs.map((a) => xs.map((b) => s * s * Math.exp(-Math.abs(a - b) / ELL)));
 export function makeBelief(xs, sigma) {
+  if (!Array.isArray(xs) || xs.length < 2 || xs.some((v, i) => !Number.isFinite(v) || (i > 0 && v <= xs[i - 1])))
+    throw new RangeError('Belief stations xs must be strictly increasing finite numbers');
+  if (!Number.isFinite(sigma) || sigma <= 0) throw new RangeError('Belief sigma must be a positive finite number');
   return { xs, z: { m: xs.map(() => 0), P: cov(xs, sigma) }, y: { m: xs.map(() => 0), P: cov(xs, sigma * VERT) } };
 }
 // observeAxis replaces P on every update. Old factors expire with their matrix.
@@ -42,7 +50,15 @@ export function observeAxis(ax, h, obs) {
   const S = h.reduce((s, v, i) => s + v * Ph[i], 0) + SIGMA_M ** 2;
   const innov = obs - h.reduce((s, v, i) => s + v * ax.m[i], 0);
   ax.m = ax.m.map((m, i) => m + (Ph[i] * innov) / S);
-  ax.P = ax.P.map((row, i) => row.map((v, j) => v - (Ph[i] * Ph[j]) / S));
+  const nextP = ax.P.map((row, i) => row.map((v, j) => v - (Ph[i] * Ph[j]) / S));
+  for (let i = 0; i < nextP.length; i++) {
+    for (let j = 0; j < i; j++) {
+      const sym = 0.5 * (nextP[i][j] + nextP[j][i]);
+      nextP[i][j] = nextP[j][i] = sym;
+    }
+    if (nextP[i][i] < 0) nextP[i][i] = 0;
+  }
+  ax.P = nextP;
 }
 export function queryBelief(line, x) {
   const h = weights(line.belief.xs, x);
@@ -56,7 +72,8 @@ export function queryBelief(line, x) {
       offset += h[i] * m[i];
       for (let j = 0; j < h.length; j++) variance += h[i] * P[i][j] * h[j];
     }
-    return { recorded, estimated: recorded + offset, variance, sd: Math.sqrt(variance) };
+    const clamped = Math.max(0, variance);
+    return { recorded, estimated: recorded + offset, variance: clamped, sd: Math.sqrt(clamped) };
   }
   return { x, weights: h, z: marginal('z'), y: marginal('y'), covarianceYZ: 0 };
 }

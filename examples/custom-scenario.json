@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "name": "Example Multi-Utility Crossing",
+  "seed": 7,
+  "coverage": [
+    { "status": "partial", "minX": -16, "maxX": -9 },
+    { "status": "none", "minX": 4, "maxX": 12 }
+  ],
+  "utilities": [
+    {
+      "id": "water-main",
+      "type": "water",
+      "diameter": 0.30,
+      "depthAvailable": true,
+      "depth": 1.35,
+      "quality": "B",
+      "sigma": 0.25,
+      "waypoints": [
+        { "x": -28, "z": 2.4 },
+        { "x": -4, "z": 1.9 },
+        { "x": 14, "z": 2.3 },
+        { "x": 28, "z": 2.5 }
+      ]
+    },
+    {
+      "id": "trunk-sewer",
+      "type": "sewer",
+      "diameter": 0.45,
+      "depthAvailable": true,
+      "depth": 2.15,
+      "quality": "D",
+      "sigma": 0.80,
+      "waypoints": [
+        { "x": -28, "z": -2.4 },
+        { "x": 0, "z": -2.1 },
+        { "x": 28, "z": -2.6 }
+      ]
+    },
+    {
+      "id": "hv-power",
+      "type": "power",
+      "diameter": 0.16,
+      "depthAvailable": true,
+      "depth": 0.95,
+      "quality": "C",
+      "sigma": 0.50,
+      "waypoints": [
+        { "x": -28, "z": -0.8 },
+        { "x": -2, "z": -0.2 },
+        { "x": 28, "z": -0.9 }
+      ]
+    },
+    {
+      "id": "legacy-fibre",
+      "type": "fibre",
+      "diameter": 0.10,
+      "depthAvailable": false,
+      "quality": "C",
+      "sigma": 0.50,
+      "waypoints": [
+        { "x": -28, "z": 3.2 },
+        { "x": 28, "z": 3.0 }
+      ]
+    }
+  ]
+}

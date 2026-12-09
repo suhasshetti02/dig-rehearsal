@@ -7,12 +7,12 @@ import { mulberry32 } from './utilities.js';
 
 // Street with layered soil, surface features, buildings and a "records silent" area.
 // mats = ground and soil (slider, cut-away); extras = flat surface details that the X-ray lens must also cut.
-export function buildStreet(coverage, lines, library) {
+export function buildStreet(coverage, lines, library, sharedClip = null) {
   const ownsLibrary=!library;
   library ??=createSurfaceLibrary();
   const group=new THREE.Group(), mats=[], soilMats=[], extras=[];
   const MUTED_SOIL=new THREE.Color(0x283038);
-  const clip=new THREE.Plane(new THREE.Vector3(0,0,-1),8);
+  const clip=sharedClip ?? new THREE.Plane(new THREE.Vector3(0,0,-1),8);
   const clipped={clippingPlanes:[clip],side:THREE.DoubleSide};
   function substrate(pattern,color,roughness=1) {
     const m=library.material(pattern,{...clipped,color,roughness});
@@ -68,19 +68,27 @@ export function buildStreet(coverage, lines, library) {
   const iron=library.material('iron',{...clipped,color:0x727774,metalness:.52,roughness:.68});
   const rim=new THREE.MeshStandardMaterial({...clipped,color:0x767e7d,metalness:.55,roughness:.57});
   const covers=[], rings=[], aprons=[], serviceMaterials=new Map(), serviceHatches=new Map();
-  for(const l of lines) for(const i of [2,6]){
-    const p=l.recorded[i];
-    if(l.type==='sewer'){
-      aprons.push(new THREE.RingGeometry(.55,.68,32).translate(p.x,-p.z,0));
-      covers.push(new THREE.CircleGeometry(.45,32).translate(p.x,-p.z,0));
-      rings.push(new THREE.RingGeometry(.45,.55,32).translate(p.x,-p.z,0));
-    }else{
-      if(!serviceMaterials.has(l.type)){
-        serviceMaterials.set(l.type,library.material('iron',{...clipped,color:l.color,roughness:.72,metalness:.24}));
-        serviceHatches.set(l.type,[]);
+  for(const l of lines) {
+    if (!l.recorded?.length) continue;
+    const indices = l.recorded.length >= 7 ? [2, 6] : [...new Set([
+      Math.floor((l.recorded.length - 1) * 0.25),
+      Math.ceil((l.recorded.length - 1) * 0.75),
+    ])];
+    for(const i of indices){
+      const p=l.recorded[i];
+      if (!p) continue;
+      if(l.type==='sewer'){
+        aprons.push(new THREE.RingGeometry(.55,.68,32).translate(p.x,-p.z,0));
+        covers.push(new THREE.CircleGeometry(.45,32).translate(p.x,-p.z,0));
+        rings.push(new THREE.RingGeometry(.45,.55,32).translate(p.x,-p.z,0));
+      }else{
+        if(!serviceMaterials.has(l.type)){
+          serviceMaterials.set(l.type,library.material('iron',{...clipped,color:l.color,roughness:.72,metalness:.24}));
+          serviceHatches.set(l.type,[]);
+        }
+        aprons.push(new THREE.PlaneGeometry(.64,.64).translate(p.x,-p.z,0));
+        serviceHatches.get(l.type).push(new THREE.PlaneGeometry(.5,.5).translate(p.x,-p.z,0));
       }
-      aprons.push(new THREE.PlaneGeometry(.64,.64).translate(p.x,-p.z,0));
-      serviceHatches.get(l.type).push(new THREE.PlaneGeometry(.5,.5).translate(p.x,-p.z,0));
     }
   }
   mergeFlat(aprons,edging,.04,1);

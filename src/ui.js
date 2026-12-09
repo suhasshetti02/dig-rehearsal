@@ -2,6 +2,10 @@ import { QUALITY } from './utilities.js';
 import { queryBelief } from './belief.js';
 import { describeUtilityDepth } from './labels.js';
 
+export function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
 export function formatUtilityCard(line, x = 0) {
   const q = queryBelief(line, x) ?? queryBelief(line, line.belief.xs[Math.floor(line.belief.xs.length / 2)]);
   const depth = describeUtilityDepth(line, q);
@@ -27,11 +31,12 @@ export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths,
       toggleBtn.setAttribute('aria-expanded', String(!collapsed));
     };
   }
-  $('coverage').onchange = e => { overlay.visible = e.target.checked; };
-  $('clip').oninput = (e) => { clip.constant = +e.target.value; syncCutaway?.(); };
+  let currentOverlay = overlay, currentClip = clip, currentSetOpacity = setOpacity, currentSyncCutaway = syncCutaway;
+  $('coverage').onchange = e => { currentOverlay.visible = e.target.checked; };
+  $('clip').oninput = (e) => { currentClip.constant = +e.target.value; currentSyncCutaway?.(); };
   $('opacity').oninput = (e) => {
     const val = +e.target.value;
-    setOpacity(val);
+    currentSetOpacity(val);
     if ($('xray')) $('xray').checked = val < 1;
   };
   $('shells').onchange = (e) => shells.forEach((s) => { s.visible = e.target.checked; });
@@ -46,7 +51,8 @@ export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths,
       const mid = l.belief.xs[Math.floor(l.belief.xs.length / 2)];
       const depth = describeUtilityDepth(l, queryBelief(l, mid));
       const cls = ['legend-item', l.id === activeId ? 'active' : ''].filter(Boolean).join(' ');
-      return `<div class="${cls}" data-id="${l.id}"><i class="${l.record.depthAvailable ? '' : 'unknown'}" style="background:${hex}"></i><span><strong>${l.type.toUpperCase()}</strong> · ${l.id}<span class="legend-meta">Grade ${l.quality} · ${depth.short}</span></span></div>`;
+      const safeId = escapeHtml(l.id);
+      return `<div class="${cls}" data-id="${safeId}"><i class="${l.record.depthAvailable ? '' : 'unknown'}" style="background:${hex}"></i><span><strong>${escapeHtml(l.type.toUpperCase())}</strong> · ${safeId}<span class="legend-meta">Grade ${escapeHtml(l.quality)} · ${escapeHtml(depth.short)}</span></span></div>`;
     }).join('') +
       '<div class="legend-cov"><span class="cov-chip"><i style="background:#eef2f5;border:1px solid #9ab"></i>Documented</span><span class="cov-chip"><i style="background:#ffbf45"></i>Partial</span><span class="cov-chip"><i style="background:#9663ba"></i>No local records</span></div>' +
       '<div class="legend-note">Solid core: estimated pipe (broken = depth unknown) · shell: positional uncertainty · gap paths are model continuations.</div>';
@@ -57,5 +63,13 @@ export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths,
     }
   }
   renderLegend();
-  return { renderLegend };
+  return {
+    renderLegend,
+    setRefs(next = {}) {
+      if (next.overlay) currentOverlay = next.overlay;
+      if (next.clip) currentClip = next.clip;
+      if (next.setOpacity) currentSetOpacity = next.setOpacity;
+      if (next.syncCutaway) currentSyncCutaway = next.syncCutaway;
+    },
+  };
 }

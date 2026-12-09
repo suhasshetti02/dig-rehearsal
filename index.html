@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Dig Rehearsal</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%231c5f82'/><path d='M2 8h12' stroke='%23ffbf45' stroke-width='3'/></svg>" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
@@ -79,6 +80,74 @@
         <progress id="progress" max="1" value="0" hidden></progress>
         <div id="debrief"></div>
         <button id="reset">Reset scenario</button>
+      </details>
+
+      <details id="scenarioSection">
+        <summary>Scenario &amp; Utilities</summary>
+        <div id="scenarioStatus" class="status-line"></div>
+        <div class="scenario-note">Records are synthetic training inputs and do not establish actual ground truth.</div>
+        <div id="scenarioList" class="scenario-list"></div>
+        <div class="btn-row">
+          <button id="utilAddOpen" type="button" class="primary">Add utility</button>
+          <button id="scenarioDefault" type="button">Load default</button>
+        </div>
+        <div class="btn-row">
+          <button id="scenarioExport" type="button">Export JSON</button>
+          <button id="scenarioImportBtn" type="button">Import JSON</button>
+          <button id="scenarioExample" type="button">Example</button>
+        </div>
+        <input id="scenarioImportFile" type="file" accept=".json,application/json" hidden />
+
+        <form id="utilityForm" class="utility-form" hidden>
+          <div id="utilityFormTitle" class="form-title">Add new utility</div>
+          <label>Utility ID / name
+            <input id="utilId" type="text" maxlength="40" required /></label>
+          <div class="sliders-2col">
+            <label>Type
+              <select id="utilType">
+                <option value="water">water</option>
+                <option value="sewer">sewer</option>
+                <option value="power">power</option>
+                <option value="fibre">fibre</option>
+              </select>
+            </label>
+            <label>Diameter (m) <span id="utilRadiusHint" class="muted-hint"></span>
+              <input id="utilDiameter" type="number" min="0.02" max="1.5" step="0.01" required />
+            </label>
+          </div>
+          <div class="sliders-2col">
+            <label>Quality grade
+              <select id="utilGrade">
+                <option value="D">D (records only)</option>
+                <option value="C">C (surface features)</option>
+                <option value="B">B (geophysics)</option>
+                <option value="A">A (exposed)</option>
+              </select>
+            </label>
+            <label>Positional SD σ (m)
+              <input id="utilSigma" type="number" min="0.01" max="2.5" step="0.01" required />
+            </label>
+          </div>
+          <label class="row"><input id="utilUnknownDepth" type="checkbox" /> Unknown recorded depth</label>
+          <label><span id="utilDepthLabel">Recorded depth (m)</span>
+            <input id="utilDepth" type="number" min="0.1" max="3.0" step="0.05" required /></label>
+          <div class="sliders-2col">
+            <label>Start x (m)<input id="utilStartX" type="number" min="-30" max="30" step="0.5" required /></label>
+            <label>Start z (m)<input id="utilStartZ" type="number" min="-8" max="8" step="0.1" required /></label>
+          </div>
+          <div class="sliders-2col">
+            <label>End x (m)<input id="utilEndX" type="number" min="-30" max="30" step="0.5" required /></label>
+            <label>End z (m)<input id="utilEndZ" type="number" min="-8" max="8" step="0.1" required /></label>
+          </div>
+          <label>Midpoints (optional: x, z; x, z)
+            <input id="utilMidpoints" type="text" placeholder="e.g. -5, 1.5; 8, 2.0" /></label>
+          <button id="utilPickPath" type="button">Pick path on street</button>
+          <div class="btn-row">
+            <button id="utilSave" type="submit" class="primary">Save utility</button>
+            <button id="utilCancel" type="button">Cancel</button>
+          </div>
+        </form>
+        <div id="scenarioMsg" class="status-line" aria-live="polite"></div>
       </details>
 
       <p class="hint">Drag to orbit (including below road), wheel to zoom. Click a pipe, test hole, or Enter VR.</p>

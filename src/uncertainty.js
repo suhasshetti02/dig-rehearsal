@@ -42,39 +42,56 @@ export function buildUtilityMeshes(lines, library) {
   const ownsLibrary=!library;
   library ??=createSurfaceLibrary();
   const group = new THREE.Group(), shells = [], truths = [], cores = [], labels = [], items = [], pickTargets = [];
-  for (let idx = 0; idx < lines.length; idx++) {
-    const l = lines[idx];
-    const {pattern,roughness,metalness}=utilityFinishes[l.type];
-    const baseColor=new THREE.Color(l.color);
-    const hex='#'+l.color.toString(16).padStart(6,'0');
-    const core=new THREE.Mesh(new THREE.BufferGeometry(),
-      library.material(pattern,{
-        color:baseColor.clone(),
-        emissive:baseColor.clone(),
-        emissiveIntensity:.12,
-        roughness,
-        metalness,
-        side:l.record.depthAvailable?THREE.FrontSide:THREE.DoubleSide,
-      }));
-    core.userData.utilityId = l.id;
-    const shell = new THREE.Mesh(new THREE.BufferGeometry(),
-      new THREE.MeshBasicMaterial({ color: l.color, transparent: true, opacity: 0.09, depthWrite: false }));
-    shell.renderOrder = 4;
-    const truth = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
-      l.truth.map((p) => new THREE.Vector3(p.x, p.y, p.z))),
-      new THREE.LineBasicMaterial({ color: 0x000000 }));
-    truth.visible = false;
-    truth.renderOrder = 5;
-    const label = makeLabel(LABEL_W, LABEL_H, hex);
-    label.sprite.userData.utilityId = l.id;
-    const leader = new THREE.Line(new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({ color: l.color, transparent: true, opacity: 0.78 }));
-    leader.renderOrder = 9;
-    const anchor = LABEL_ANCHORS[idx] ?? { x: (idx - 2) * 3.5, dy: 0.62, dz: idx % 2 ? -0.5 : 0.5 };
-    group.add(core, shell, truth, leader, label.sprite);
-    shells.push(shell); truths.push(truth); cores.push(core); labels.push(label.sprite);
-    pickTargets.push(core, label.sprite);
-    items.push({ l, baseColor, core, shell, label, leader, anchor });
+  let highlighted = null;
+  function populate(nextLines) {
+    const shellsEl = typeof document !== 'undefined' ? document.getElementById?.('shells') : null;
+    const truthEl = typeof document !== 'undefined' ? document.getElementById?.('truth') : null;
+    const showShells = shellsEl?.checked ?? shells[0]?.visible ?? true;
+    const showTruths = truthEl?.checked ?? truths[0]?.visible ?? false;
+    const parent = group.parent;
+    disposeMeshes(group);
+    if (parent) parent.add(group);
+    shells.length = truths.length = cores.length = labels.length = items.length = pickTargets.length = 0;
+    for (let idx = 0; idx < nextLines.length; idx++) {
+      const l = nextLines[idx];
+      const {pattern,roughness,metalness}=utilityFinishes[l.type];
+      const baseColor=new THREE.Color(l.color);
+      const hex='#'+l.color.toString(16).padStart(6,'0');
+      const core=new THREE.Mesh(new THREE.BufferGeometry(),
+        library.material(pattern,{
+          color:baseColor.clone(),
+          emissive:baseColor.clone(),
+          emissiveIntensity:.12,
+          roughness,
+          metalness,
+          side:l.record.depthAvailable?THREE.FrontSide:THREE.DoubleSide,
+        }));
+      core.userData.utilityId = l.id;
+      const shell = new THREE.Mesh(new THREE.BufferGeometry(),
+        new THREE.MeshBasicMaterial({ color: l.color, transparent: true, opacity: 0.09, depthWrite: false }));
+      shell.visible = showShells;
+      shell.renderOrder = 4;
+      const truth = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
+        l.truth.map((p) => new THREE.Vector3(p.x, p.y, p.z))),
+        new THREE.LineBasicMaterial({ color: 0x000000 }));
+      truth.visible = showTruths;
+      truth.renderOrder = 5;
+      const label = makeLabel(LABEL_W, LABEL_H, hex);
+      label.sprite.userData.utilityId = l.id;
+      const leader = new THREE.Line(new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({ color: l.color, transparent: true, opacity: 0.78 }));
+      leader.renderOrder = 9;
+      const anchor = LABEL_ANCHORS[idx] ?? {
+        x: l.belief.xs[Math.floor(l.belief.xs.length / 2)],
+        dy: 0.62 + (idx % 3) * 0.14,
+        dz: idx % 2 ? -0.5 : 0.5,
+      };
+      group.add(core, shell, truth, leader, label.sprite);
+      shells.push(shell); truths.push(truth); cores.push(core); labels.push(label.sprite);
+      pickTargets.push(core, label.sprite);
+      items.push({ l, baseColor, core, shell, label, leader, anchor });
+    }
+    if (highlighted && !items.some(it => it.l.id === highlighted)) highlighted = null;
   }
   const refresh = () => items.forEach(item => {
     const { l, core, shell, label, leader, anchor } = item;
@@ -99,7 +116,6 @@ export function buildUtilityMeshes(lines, library) {
     const depth = describeUtilityDepth(l, q);
     label.set([`${l.type.toUpperCase()} · ${l.id}`, `Grade ${l.quality} · ${depth.short}`]);
   });
-  let highlighted = null;
   function applyHighlight() {
     for (const { l, baseColor, core, shell, label, leader } of items) {
       const active = highlighted && l.id === highlighted;
@@ -143,7 +159,9 @@ export function buildUtilityMeshes(lines, library) {
       leader.visible = label.sprite.visible;
     }
   }
+  populate(lines);
   refresh();
   return { group, shells, truths, cores, labels, pickTargets, refresh, highlight, updateLabels,
+    setLines(nextLines) { populate(nextLines); refresh(); applyHighlight(); },
     dispose(){disposeMeshes(group);if(ownsLibrary)library.dispose();} };
 }

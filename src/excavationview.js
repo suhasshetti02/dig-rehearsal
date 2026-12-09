@@ -14,7 +14,9 @@ function debrief(s,r,bands) {
     `Test holes: ${s.observations.length} used, ${s.remaining} left. Investigation cost: ${fmt(s.cost)}.`,
     `Mapped strike risk at commit: ${Math.round(s.risk.overall*100)}%. Realized: ${r.strikes} struck, ${r.near} near misses, ${r.avoided} avoided (includes near misses).`,
     'Coverage: '+s.coverage.map(c=>coverageLabels[c]).join(', ')+'. Unmapped exposure is unquantified.',
-    'Nominal model depth for '+s.assumedDepth.join(', ')+'. One outcome cannot establish probability calibration.',
+    s.assumedDepth.length
+      ? 'Nominal model depth for '+s.assumedDepth.join(', ')+'. One outcome cannot establish probability calibration.'
+      : 'Recorded depths available for all mapped utilities. One outcome cannot establish probability calibration.',
     `Decision score (lower loss is better): ${fmt(s.decisionLoss)}. Realized score: ${fmt(r.realizedLoss)}.`,
     'Both include investigation cost + 0.05 per trench metre. Decision adds probability × consequence per line. Realized adds actual strike weights and 1 per near miss. Weights: water 6, sewer 4, fibre 3, power 9.',
     `Training near-miss threshold: ${s.threshold} m. Black paths show actual positions; coloured cores show estimates.`,
@@ -116,7 +118,7 @@ export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,l
     replay() {
       if (run.phase!=='COMPLETED') return;
       clearSurfaces();
-      truths.forEach(t=>{ t.visible=false; });
+      truths.forEach(t=>{ t.visible=false; t.material.clippingPlanes=null; t.material.needsUpdate=true; });
       lens.excavate(frame,0);
       lastEvent='';
       holes.reset();

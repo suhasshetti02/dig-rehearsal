@@ -84,7 +84,12 @@ export function createTestHoles({ scene, lines, planner, utils, radius = HOLE_RA
 
     utils.refresh();
     planner.holePlaced(found > 0);
-    document.getElementById('hole').disabled = left === 0;
+    const holeBtn = document.getElementById('hole');
+    if (holeBtn) holeBtn.disabled = left === 0;
+    if (left === 0 && planner.state.mode === 'hole') {
+      planner.setMode(null);
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('modechange'));
+    }
     say(`Test holes left: ${left} | pipes exposed: ${found}`);
   });
 
@@ -114,6 +119,8 @@ export function createTestHoles({ scene, lines, planner, utils, radius = HOLE_RA
       for (const l of lines) l.belief = makeBelief(l.belief.xs, l.sigma);
       clearVisuals();
       utils.refresh();
+      const holeBtn = document.getElementById('hole');
+      if (holeBtn) holeBtn.disabled = false;
       say(`Test holes left: ${left}`);
     },
     dispose() {

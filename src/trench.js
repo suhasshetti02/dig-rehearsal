@@ -78,7 +78,8 @@ export function createTrenchPlanner({ scene, camera, dom, lines, seed = 1 }) {
   });
   return {
     state,
-    reset() {
+    reset(nextSeed = seed) {
+      seed = nextSeed;
       locked=false; group.visible=true;
       Object.assign(state,{a:null,b:null,width:1,depth:1.5,mode:null});
       revision=Object.freeze({scenario:Symbol(),seed,trench:0,belief:0,holes:0});

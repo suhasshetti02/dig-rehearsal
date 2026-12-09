@@ -1,4 +1,5 @@
 import { footprintCoverage, coverageLabels } from './coverage.js';
+import { escapeHtml } from './ui.js';
 export function wireTrenchUI(planner, coverage = []) {
   const $ = (id) => document.getElementById(id);
   const labels = { plan: ['Plan trench', 'Planning: click start, then end'], hole: ['Test hole', 'Click the road to dig a hole'] };
@@ -20,6 +21,6 @@ export function wireTrenchUI(planner, coverage = []) {
     const areas = footprintCoverage(coverage, planner.state).map(s => coverageLabels[s]).join(', ');
     $('risk').innerHTML = `<b>Mapped strike risk: ${pct(r.overall)}</b><div>Trench footprint: ${areas}.</div>` +
       '<div>Unmapped exposure is unquantified. A low estimate does not establish safe excavation.</div>' +
-      r.perLine.map((l) => `<div>${l.id}: ${pct(l.p)}</div>`).join('');
+      r.perLine.map((l) => `<div>${escapeHtml(l.id)}: ${pct(l.p)}</div>`).join('');
   });
 }

@@ -27,8 +27,9 @@ export function setupVR({ renderer, scene, planner, lens, execution, guidance, h
     value(id){ const el=input(id);return el.type==='checkbox'?el.checked:Number(el.value); },
     adjust(id,delta){
       const el=input(id);
-      el.value=Math.max(el.min===''?-Infinity:Number(el.min),Math.min(el.max===''?Infinity:Number(el.max),
-        Number((Number(el.value)+delta).toFixed(2))));
+      const min=el.min===''||el.min==null?-Infinity:Number(el.min);
+      const max=el.max===''||el.max==null?Infinity:Number(el.max);
+      el.value=Math.max(min,Math.min(max,Number((Number(el.value)+delta).toFixed(2))));
       el.dispatchEvent(new Event('input'));
     },
     toggle(id){const el=input(id);el.checked=!el.checked;el.dispatchEvent(new Event('change'));}
