@@ -13,6 +13,7 @@ import { wireTrenchUI } from './trenchui.js';
 import { createTestHoles } from './testholes.js';
 import { wireVoI } from './voiview.js';
 import { createLens, wireLens } from './lens.js';
+import { createMeasurementView, formatMeasurementSummary } from './measurementview.js';
 import { setupVR } from './vr.js';
 import { onStreet } from './scenario.js';
 import { buildDefaultScenario, loadScenarioFromStorage } from './scenarioschema.js';
@@ -44,15 +45,38 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.localClippingEnabled = true;
 renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.04;
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 
+const glCtx = renderer.getContext();
+const dbgExt = glCtx?.getExtension?.('WEBGL_debug_renderer_info');
+const glRendererStr = String(
+  (dbgExt ? glCtx.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL) : '') || glCtx?.getParameter?.(glCtx.RENDERER) || ''
+);
+const isSoftwareRenderer = /swiftshader|llvmpipe|softpipe/i.test(glRendererStr);
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xd5dfea);
-scene.fog = new THREE.Fog(0xd5dfea, 50, 145);
-scene.add(new THREE.HemisphereLight(0xe4efff, 0x7e7264, 1.32));
-const sun = new THREE.DirectionalLight(0xfff2df, 1.75); sun.position.set(14, 24, 12); scene.add(sun);
-const fill = new THREE.DirectionalLight(0xcfe0f5, 0.48); fill.position.set(-16, 10, -14); scene.add(fill);
+scene.fog = new THREE.Fog(0xd5dfea, 54, 155);
+scene.add(new THREE.HemisphereLight(0xe4f1ff, 0x73695d, 1.18));
+const sun = new THREE.DirectionalLight(0xfff1dc, 1.92);
+sun.position.set(16, 26, 14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 2;
+sun.shadow.camera.far = 75;
+sun.shadow.camera.left = -30;
+sun.shadow.camera.right = 30;
+sun.shadow.camera.top = 18;
+sun.shadow.camera.bottom = -18;
+sun.shadow.bias = -0.0006;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xcfe0f5, 0.45); fill.position.set(-16, 10, -14); scene.add(fill);
 
 const library = createSurfaceLibrary();
 const sharedClip = new THREE.Plane(new THREE.Vector3(0, 0, -1), 8);
@@ -75,7 +99,7 @@ const activeId = () => sectionSelected ?? lensSelected ?? clickedSelected;
 const inspection = document.getElementById('inspection');
 let ui;
 function renderInspection() {
-  const id = activeId();
+  const id = activeId() ?? (!measurement?.tool ? measurement?.selection?.selA : null);
   utils.highlight(id);
   holes?.highlight(id ? null : clickedHole);
   const beliefRev = planner?.revision?.belief ?? 0;
@@ -107,7 +131,13 @@ function renderInspection() {
   }
   inspection.textContent = '';
 }
-function selectUtility(id) {
+function selectUtility(id, hitPoint = null) {
+  if (measurement?.tool && !pathPickCb && !planner.state.mode) {
+    if (id && measurement.tool !== 'point-point') {
+      measurement.pickUtility(id, hitPoint ?? { x: 0, y: 0, z: 0 });
+      return;
+    }
+  }
   clickedSelected = id;
   if (id) clickedHole = null;
   renderInspection();
@@ -130,6 +160,93 @@ const lens = createLens([...street.mats, ...street.extras], scene, data.coverage
 lens.setLines(data.lines);
 const execution = wireExcavation({ scene, planner, lines: data.lines, coverage: data.coverage,
   holes, truths: utils.truths, lens, library, clip: street.clip });
+
+const measureReadout = document.getElementById('measureReadout');
+const measureBtns = {
+  'pipe-pipe': document.getElementById('mPipePipe'),
+  'point-point': document.getElementById('mPointPoint'),
+  'pipe-trench': document.getElementById('mPipeTrench'),
+  'pipe-depth': document.getElementById('mPipeDepth'),
+};
+const mThreshInput = document.getElementById('mThreshold');
+const mClearBtn = document.getElementById('mClear');
+function renderMeasureReadout(res) {
+  for (const [k, btn] of Object.entries(measureBtns)) {
+    btn?.classList.toggle('primary', measurement?.tool === k);
+  }
+  if (!measureReadout) return;
+  const summary = formatMeasurementSummary(res);
+  if (!summary) {
+    measureReadout.textContent = measurement?.tool
+      ? `Active: ${measurement.tool} · Click ${measurement.tool === 'point-point' ? 'two 3D points on road/pipes' : measurement.tool === 'pipe-pipe' ? 'two utilities' : 'a utility'} in scene or legend.`
+      : '';
+    return;
+  }
+  measureReadout.innerHTML = '';
+  const strong = document.createElement('strong');
+  strong.textContent = summary.title;
+  measureReadout.append(strong, summary.rows.join('\n'));
+}
+const measurement = createMeasurementView({
+  scene,
+  lines: data.lines,
+  coverage: data.coverage,
+  planner,
+  execution,
+  onUpdate: renderMeasureReadout,
+});
+for (const [toolName, btn] of Object.entries(measureBtns)) {
+  if (btn) {
+    btn.onclick = () => {
+      if (planner.state.mode) {
+        planner.setMode(null);
+        window.dispatchEvent(new Event('modechange'));
+      }
+      measurement.setTool(toolName);
+      renderMeasureReadout(measurement.result);
+    };
+  }
+}
+if (mThreshInput) {
+  mThreshInput.oninput = () => measurement.setThreshold(Number(mThreshInput.value));
+}
+if (mClearBtn) {
+  mClearBtn.onclick = () => {
+    measurement.clear();
+    measurement.setTool(null);
+    renderMeasureReadout(null);
+  };
+}
+window.addEventListener('modechange', () => {
+  if (planner.state.mode && measurement.tool) {
+    measurement.setTool(null);
+    renderMeasureReadout(measurement.result);
+  }
+});
+
+let qualityTier = isSoftwareRenderer ? 'low' : 'high';
+function setQuality(tier) {
+  qualityTier = tier;
+  const qEl = document.getElementById('gfxQuality');
+  if (qEl && qEl.value !== tier) qEl.value = tier;
+  library.setQuality(tier);
+  street.setQuality(tier);
+  const res = tier === 'high' ? 2048 : tier === 'balanced' ? 1024 : 512;
+  const shadowsOn = tier !== 'low';
+  renderer.shadowMap.enabled = shadowsOn;
+  sun.castShadow = shadowsOn;
+  if (sun.shadow.mapSize.x !== res) {
+    sun.shadow.mapSize.set(res, res);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  }
+  renderer.setPixelRatio(tier === 'high' ? Math.min(devicePixelRatio, 2) : tier === 'balanced' ? Math.min(devicePixelRatio, 1.5) : 1);
+  renderer.shadowMap.needsUpdate = shadowsOn;
+}
+const gfxEl = document.getElementById('gfxQuality');
+if (gfxEl) gfxEl.onchange = () => setQuality(gfxEl.value);
+setQuality(qualityTier);
+
 const xray = document.getElementById('xray');
 if (xray) xray.onchange = (e) => {
   const val = e.target.checked ? 0.25 : 1;
@@ -140,7 +257,7 @@ if (xray) xray.onchange = (e) => {
   if (out) out.textContent = val.toFixed(2);
 };
 const desktopLens = wireLens({ lens, camera, dom: renderer.domElement });
-const section = createSectionView({ scene, planner, lines: data.lines, shells: utils.shells, coverage: data.coverage, execution,
+const section = createSectionView({ scene, planner, lines: data.lines, shells: utils.shells, coverage: data.coverage, execution, measurement,
   onSelect: id => { sectionSelected = id; renderInspection(); } });
 
 let activePreset = 'street';
@@ -262,6 +379,8 @@ function applyScenario(nextScenario) {
   street.overlay.visible = coverageVisible;
   street.setOpacity(opacityVal);
   street.setBelowGround(!renderer.xr.isPresenting && camera.position.y < 0);
+  street.setQuality(qualityTier);
+  renderer.shadowMap.needsUpdate = qualityTier !== 'low';
   lens.attachMaterials([...street.mats, ...street.extras]);
   lens.setCoverage(data.coverage);
   lens.setLines(data.lines);
@@ -276,6 +395,7 @@ function applyScenario(nextScenario) {
   lastLegendId = undefined;
   holes.reset();
   planner.reset(nextScenario.seed);
+  measurement.clear();
   section.open(false);
   section.syncUtilities();
   ui.renderLegend(null);
@@ -307,6 +427,7 @@ if (resetBtn) {
       execution.replay();
       clickedSelected = null; clickedHole = null; lensSelected = null; sectionSelected = null; lensText = '';
       lastLegendId = undefined;
+      measurement.clear();
       section.open(false);
       renderInspection();
       scenarioMgr.render();
@@ -315,6 +436,7 @@ if (resetBtn) {
       lastLegendId = undefined;
       holes.reset();
       planner.reset();
+      measurement.clear();
       section.open(false);
       renderInspection();
     }
@@ -348,11 +470,29 @@ renderer.domElement.addEventListener('pointerup', e => {
     }
     return;
   }
+  if (measurement.tool && !planner.state.mode) {
+    if (measurement.tool === 'point-point') {
+      const pipeHit = pickRay.intersectObjects(utils.cores, false)[0];
+      if (pipeHit) {
+        measurement.pickPoint({ x: pipeHit.point.x, y: pipeHit.point.y, z: pipeHit.point.z });
+        return;
+      }
+      if (pickRay.ray.intersectPlane(groundPlane, pickHit)) {
+        measurement.pickPoint({ x: pickHit.x, y: pickHit.y, z: pickHit.z });
+      }
+      return;
+    }
+    const utilHit = pickRay.intersectObjects(utils.pickTargets, false)[0];
+    if (utilHit?.object?.userData?.utilityId) {
+      measurement.pickUtility(utilHit.object.userData.utilityId, utilHit.point);
+      return;
+    }
+  }
   if (planner.state.mode) return;
   const hit = pickRay.intersectObjects(utils.pickTargets, false)[0];
   if (hit?.object?.userData?.utilityId) {
     const hitId = hit.object.userData.utilityId;
-    selectUtility(hitId === clickedSelected ? null : hitId);
+    selectUtility(hitId === clickedSelected ? null : hitId, hit.point);
     return;
   }
   const holeHit = pickRay.intersectObjects(holes.pickTargets, false)[0];
@@ -365,18 +505,35 @@ renderer.domElement.addEventListener('pointerup', e => {
   selectHole(null);
 });
 
+const vrScenarios = {
+  currentName: () => scenarioState.name,
+  list: () => [
+    { key: 'default', label: 'Default (seed 1)' },
+    { key: 'seed2', label: 'City Block (seed 2)' },
+    { key: 'seed5', label: 'Dense Mix (seed 5)' },
+    { key: 'example', label: 'Example Crossing' },
+  ],
+  load: (key) => {
+    if (key === 'default') scenarioMgr.loadDefault();
+    else if (key === 'example') scenarioMgr.loadExample();
+    else if (key === 'seed2') scenarioMgr.loadSeed(2);
+    else if (key === 'seed5') scenarioMgr.loadSeed(5);
+  },
+};
+
 const vr = setupVR({ renderer, scene, planner, lens, execution, guidance, holes, section, coverage: data.coverage,
-  utils, onSelectUtility: selectUtility, inspect: () => {
+  utils, measurement, street, scenarios: vrScenarios, setQuality, getQuality: () => qualityTier, onSelectUtility: selectUtility, inspect: () => {
     const line = clickedSelected ? data.lines.find(l => l.id === clickedSelected) : null;
     return line ? formatUtilityCard(line) : null;
   } });
 
-addEventListener('pagehide', event => { if (!event.persisted) { clearPathPickVisuals(); vr.dispose(); section.dispose(); execution.dispose(); lens.dispose(); holes.dispose(); utils.dispose(); street.dispose(); library.dispose(); } });
+addEventListener('pagehide', event => { if (!event.persisted) { clearPathPickVisuals(); measurement.dispose(); vr.dispose(); section.dispose(); execution.dispose(); lens.dispose(); holes.dispose(); utils.dispose(); street.dispose(); library.dispose(); } });
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
 });
 renderer.setAnimationLoop(time => {
   execution.update(time);
+  measurement.checkRevisionSync();
   section.update();
   if (presetButtons.section) presetButtons.section.disabled = document.getElementById('sectiontoggle')?.disabled ?? !planner.risk;
   if (resetBtn) resetBtn.disabled = execution.run.phase === 'COMMITTED' || execution.run.phase === 'EXCAVATING';
@@ -391,7 +548,6 @@ renderer.setAnimationLoop(time => {
     utils.updateLabels(camera, street.buildings, { sidebarWidth, viewportWidth: innerWidth, viewportHeight: innerHeight });
     desktopLens.update();
   } else {
-    street.setBelowGround(false);
     utils.updateLabels(renderer.xr.getCamera(), street.buildings);
     vr.update();
   }

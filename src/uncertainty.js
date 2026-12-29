@@ -3,6 +3,8 @@ import { utilityFinishes,createSurfaceLibrary,disposeMeshes } from './materials.
 import { queryBelief } from './belief.js';
 import { makeLabel, describeUtilityDepth } from './labels.js';
 const K = 80, M = 12, CORE_M = 20; // stations along a pipe; 12 rings for shells, 20 for smooth solid cores
+const UP = new THREE.Vector3(0, 1, 0);
+const FITTING_STATIONS = [8, 22, 36, 50, 64, 76];
 
 // Staggered anchor stations and inward lateral offsets keep all five tags separated over the road.
 const LABEL_ANCHORS = [
@@ -41,8 +43,37 @@ function stations(l) {
 export function buildUtilityMeshes(lines, library) {
   const ownsLibrary=!library;
   library ??=createSurfaceLibrary();
-  const group = new THREE.Group(), shells = [], truths = [], cores = [], labels = [], items = [], pickTargets = [];
+  const group = new THREE.Group(), fittingsGroup = new THREE.Group(), shells = [], truths = [], cores = [], labels = [], items = [], pickTargets = [];
+  fittingsGroup.name = 'pipeFittings';
+  const jointGeom = new THREE.CylinderGeometry(1, 1, 1, 14);
   let highlighted = null;
+  const _dummy = new THREE.Object3D();
+  function buildFittings(l, pts, mat) {
+    const broken = !l.record.depthAvailable;
+    const collarR = l.radius * (l.type === 'sewer' ? 1.26 : l.type === 'water' ? 1.22 : 1.18);
+    const collarL = l.type === 'sewer' ? 0.24 : l.type === 'water' ? 0.14 : 0.18;
+    const pA = new THREE.Vector3(), pB = new THREE.Vector3(), dir = new THREE.Vector3();
+    const matrices = [];
+    for (const k of FITTING_STATIONS) {
+      if (k <= 0 || k >= pts.length - 1) continue;
+      if (broken && (k % 5 === 4 || (k - 1) % 5 === 4)) continue;
+      pA.set(pts[k - 1].x, pts[k - 1].y, pts[k - 1].z);
+      pB.set(pts[k + 1].x, pts[k + 1].y, pts[k + 1].z);
+      dir.subVectors(pB, pA);
+      if (dir.lengthSq() < 1e-8) continue;
+      dir.normalize();
+      _dummy.position.set(pts[k].x, pts[k].y, pts[k].z);
+      _dummy.scale.set(collarR, collarL, collarR);
+      _dummy.quaternion.setFromUnitVectors(UP, dir);
+      _dummy.updateMatrix();
+      matrices.push(_dummy.matrix.clone());
+    }
+    if (!matrices.length) return null;
+    const inst = new THREE.InstancedMesh(jointGeom, mat, matrices.length);
+    matrices.forEach((mtx, i) => inst.setMatrixAt(i, mtx));
+    inst.instanceMatrix.needsUpdate = true;
+    return inst;
+  }
   function populate(nextLines) {
     const shellsEl = typeof document !== 'undefined' ? document.getElementById?.('shells') : null;
     const truthEl = typeof document !== 'undefined' ? document.getElementById?.('truth') : null;
@@ -51,6 +82,8 @@ export function buildUtilityMeshes(lines, library) {
     const parent = group.parent;
     disposeMeshes(group);
     if (parent) parent.add(group);
+    fittingsGroup.clear();
+    group.add(fittingsGroup);
     shells.length = truths.length = cores.length = labels.length = items.length = pickTargets.length = 0;
     for (let idx = 0; idx < nextLines.length; idx++) {
       const l = nextLines[idx];
@@ -67,6 +100,11 @@ export function buildUtilityMeshes(lines, library) {
           side:l.record.depthAvailable?THREE.FrontSide:THREE.DoubleSide,
         }));
       core.userData.utilityId = l.id;
+      const fittingMat = new THREE.MeshStandardMaterial({
+        color: baseColor.clone().multiplyScalar(l.type === 'water' || l.type === 'sewer' ? 0.72 : 0.42),
+        roughness: l.type === 'water' ? 0.32 : 0.72,
+        metalness: l.type === 'water' ? 0.45 : 0.12,
+      });
       const shell = new THREE.Mesh(new THREE.BufferGeometry(),
         new THREE.MeshBasicMaterial({ color: l.color, transparent: true, opacity: 0.09, depthWrite: false }));
       shell.visible = showShells;
@@ -89,20 +127,23 @@ export function buildUtilityMeshes(lines, library) {
       group.add(core, shell, truth, leader, label.sprite);
       shells.push(shell); truths.push(truth); cores.push(core); labels.push(label.sprite);
       pickTargets.push(core, label.sprite);
-      items.push({ l, baseColor, core, shell, label, leader, anchor });
+      items.push({ l, baseColor, core, fittingMat, fittingNode: null, shell, label, leader, anchor });
     }
     if (highlighted && !items.some(it => it.l.id === highlighted)) highlighted = null;
   }
   const refresh = () => items.forEach(item => {
-    const { l, core, shell, label, leader, anchor } = item;
+    const { l, core, fittingMat, shell, label, leader, anchor } = item;
     if (item.y === l.belief.y.P && item.z === l.belief.z.P) return;
     item.y = l.belief.y.P;
     item.z = l.belief.z.P;
     const samples = stations(l);
     const pts = samples.map(q => ({ x: q.x, y: q.y.estimated, z: q.z.estimated }));
     core.geometry.dispose(); shell.geometry.dispose(); leader.geometry.dispose();
+    if (item.fittingNode) item.fittingNode.removeFromParent();
     const radii = pts.map(() => l.radius);
     core.geometry = tube(pts, radii, radii, !l.record.depthAvailable, true, CORE_M);
+    item.fittingNode = buildFittings(l, pts, fittingMat);
+    fittingsGroup.add(item.fittingNode);
     shell.geometry = tube(pts, samples.map(q => l.radius + 1.5 * q.y.sd),
       samples.map(q => l.radius + 1.5 * q.z.sd), false, false, M);
     const q = queryBelief(l, anchor.x) ?? queryBelief(l, l.belief.xs[Math.floor(l.belief.xs.length / 2)]);
@@ -212,7 +253,7 @@ export function buildUtilityMeshes(lines, library) {
   }
   populate(lines);
   refresh();
-  return { group, shells, truths, cores, labels, pickTargets, refresh, highlight, updateLabels,
+  return { group, fittingsGroup, shells, truths, cores, labels, pickTargets, refresh, highlight, updateLabels,
     setLines(nextLines) { populate(nextLines); refresh(); applyHighlight(); },
-    dispose(){disposeMeshes(group);if(ownsLibrary)library.dispose();} };
+    dispose(){disposeMeshes(group);jointGeom.dispose();if(ownsLibrary)library.dispose();} };
 }

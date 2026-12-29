@@ -27,6 +27,7 @@
           <button id="viewSection" type="button" disabled>Section</button>
         </div>
         <button id="viewReset" type="button">Reset view</button>
+        <label class="inline-num">Quality <select id="gfxQuality"><option value="high" selected>High (PBR)</option><option value="balanced">Balanced (iGPU)</option><option value="low">Low (Fast)</option></select></label>
         <div class="slider-label"><span>Cut-away (slice ground)</span><output id="clipVal">8.0 m</output></div>
         <input id="clip" type="range" min="-8" max="8" step="0.1" value="8" />
         <div class="checks">
@@ -72,6 +73,21 @@
           <button id="applyplan" class="primary" disabled>Apply best plan</button>
           <button id="cancelplan" disabled>Cancel</button>
         </div>
+      </details>
+
+      <details id="measureSection" open>
+        <summary>Utility Measurements</summary>
+        <div class="preset-grid" role="group" aria-label="Measurement modes">
+          <button id="mPipePipe" type="button">Pipe–Pipe gap</button>
+          <button id="mPointPoint" type="button">Point–Point 3D</button>
+          <button id="mPipeTrench" type="button">Pipe–Trench</button>
+          <button id="mPipeDepth" type="button">Pipe depth</button>
+        </div>
+        <div class="sliders-2col">
+          <label class="inline-num">Threshold (m)<input id="mThreshold" type="number" min="0" max="3" step="0.05" value="0.25" /></label>
+          <button id="mClear" type="button">Clear measure</button>
+        </div>
+        <div id="measureReadout" class="measure-readout" aria-live="polite"></div>
       </details>
 
       <details open>

@@ -463,5 +463,17 @@ export function wireScenarioManager({
   }
 
   render();
-  return { render, importText: handleImportText, setMessage };
+  return {
+    render,
+    importText: handleImportText,
+    setMessage,
+    loadDefault: () => defaultBtn?.onclick?.(),
+    loadExample: () => exampleBtn?.onclick?.(),
+    loadSeed: (seed) => {
+      if (isLocked()) return;
+      closeForm();
+      const s = buildDefaultScenario(seed);
+      persistAndApply(s, { persist: false, message: `Loaded scenario (seed ${s.seed}).` });
+    },
+  };
 }

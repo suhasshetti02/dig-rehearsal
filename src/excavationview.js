@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { strata,layerAtDepth,createSurfaceLibrary,tiled,disposeMeshes } from './materials.js';
+import { strata,layerAtDepth,createSurfaceLibrary,tiled,disposeMeshes,utilityFinishes } from './materials.js';
 import { createExcavation } from './excavation.js';
 import { trenchFrame } from './geometry.js';
 import { coverageLabels, coverageAt } from './coverage.js';
@@ -37,7 +37,7 @@ export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,l
   let run=newRun();
   const $=id=>document.getElementById(id);
   const markers=[];
-  let expected=null, frame, start, soil, leadingPlane, lastEvent='';
+  let expected=null, frame, start, soil, shoring, actualSolids, leadingPlane, lastEvent='';
   const sync=()=>{
     expected=null;
     $('commit').disabled=planner.locked || !planner.state.b;
@@ -96,15 +96,53 @@ export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,l
       }
     }
     soil.scale.x=0; scene.add(soil);
+    // Add compact shoring coping rails around the trench pit perimeter (separate 4-child group preserves 17-mesh soil check).
+    shoring=new THREE.Group();
+    shoring.position.copy(soil.position); shoring.rotation.copy(soil.rotation);
+    const shoringMat=library.material('shoring',{color:0x6b7075,roughness:0.75,metalness:0.35,...clipped});
+    const longBeam=new THREE.BoxGeometry(frame.L+0.16,0.12,0.14);
+    for(const side of [-1,1]){
+      const b=new THREE.Mesh(longBeam,shoringMat);
+      b.position.set(frame.L/2,0.03,side*(frame.half+0.07));
+      b.castShadow=b.receiveShadow=true;
+      shoring.add(b);
+    }
+    const endBeam=new THREE.BoxGeometry(0.14,0.12,2*frame.half+0.28);
+    for(const xPos of [-0.07,frame.L+0.07]){
+      const b=new THREE.Mesh(endBeam,shoringMat);
+      b.position.set(xPos,0.03,0);
+      b.castShadow=b.receiveShadow=true;
+      shoring.add(b);
+    }
+    shoring.scale.x=0;
+    scene.add(shoring);
+
     leadingPlane=new THREE.Plane(new THREE.Vector3(-frame.ux,0,-frame.uz),0);
     const trailing=new THREE.Plane(new THREE.Vector3(frame.ux,0,frame.uz),-(frame.ux*frame.ax+frame.uz*frame.az));
     for(const truth of truths) {
       truth.visible=false;
       truth.material.clippingPlanes=[leadingPlane,trailing]; truth.material.needsUpdate=true;
     }
+    if(truths.length) {
+      actualSolids=new THREE.Group();
+      for(const l of lines) {
+        if(!l.truth || l.truth.length<2) continue;
+        const curve=new THREE.CatmullRomCurve3(l.truth.map(p=>new THREE.Vector3(p.x,p.y,p.z)));
+        const g=new THREE.TubeGeometry(curve,Math.max(12,l.truth.length*2),l.radius,12,false);
+        const {roughness,metalness}=utilityFinishes[l.type]??{roughness:0.5,metalness:0.1};
+        const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({
+          color:l.color,roughness,metalness,clippingPlanes:[leadingPlane,trailing],
+        }));
+        actualSolids.add(m);
+      }
+      actualSolids.visible=false;
+      scene.add(actualSolids);
+    }
   };
   function clearSurfaces(){
     if(soil){disposeMeshes(soil);soil=null;}
+    if(shoring){disposeMeshes(shoring);shoring=null;}
+    if(actualSolids){disposeMeshes(actualSolids);actualSolids=null;}
     for(const marker of markers){marker.removeFromParent();marker.geometry.dispose();marker.material.dispose();}
     markers.length=0;
   }
@@ -138,9 +176,11 @@ export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,l
     if(run.phase==='COMMITTED') { run.start(); start=time; }
     if(run.phase!=='EXCAVATING') return;
     const events=run.advance((time-start)/5000), progress=run.progress;
-    soil.scale.x=progress; lens.excavate(frame,progress);
+    soil.scale.x=progress; if(shoring)shoring.scale.x=progress;
+    lens.excavate(frame,progress);
     leadingPlane.constant=frame.ax*frame.ux+frame.az*frame.uz+frame.L*progress;
     for(const truth of truths) truth.visible=progress>0;
+    if(actualSolids) actualSolids.visible=progress>0;
     for(const e of events) {
       const marker=new THREE.Mesh(new THREE.OctahedronGeometry(0.16),new THREE.MeshBasicMaterial({
         color:e.kind==='strike'?0xe33525:0xffbf45,depthTest:false}));
@@ -151,6 +191,7 @@ export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,l
     $('execution').textContent=`${run.phase==='COMPLETED'?'Completed':'Excavating'} ${Math.floor(progress*100)}% · ${lastEvent}`;
     if(run.phase==='COMPLETED') {
       for(const truth of truths) { truth.material.clippingPlanes=null; truth.material.needsUpdate=true; }
+      if(actualSolids) for(const m of actualSolids.children) { m.material.clippingPlanes=null; m.material.needsUpdate=true; }
       $('debrief').textContent=debrief(run.snapshot,run.report,coverage);
       $('reset').textContent='Replay this seed';
     }

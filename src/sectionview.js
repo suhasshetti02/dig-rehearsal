@@ -103,7 +103,7 @@ function draw(canvas,d,selected) {
     (d.revealed?' · actual positions revealed':'');
 }
 
-export function createSectionView({scene,planner,lines,shells,coverage,execution,onSelect=()=>{}}) {
+export function createSectionView({scene,planner,lines,shells,coverage,execution,measurement=null,onSelect=()=>{}}) {
   const $=id=>document.getElementById(id), canvas=$('sectionplot');
   canvas.width=W;canvas.height=H;
   const texture=new THREE.CanvasTexture(canvas);
@@ -140,7 +140,14 @@ export function createSectionView({scene,planner,lines,shells,coverage,execution
   syncUtilities();
   const model={
     canvas,get version(){return version;},get visible(){return visible;},
-    open(value){visible=value;update();},
+    open(value){
+      visible=value;
+      if(visible && measurement?.selection?.selA) {
+        const idx = lines.findIndex(l => l.id === measurement.selection.selA);
+        if (idx >= 0) selected = idx;
+      }
+      update();
+    },
     setPlaneVisible(value){showPlane=!!value;sheet.visible=visible&&showPlane;},
     move(value){fraction=Math.min(1,Math.max(0,value));update();},
     step(direction){const L=execution.run.snapshot?.length??planner.risk?.length;if(L)model.move(fraction+direction*Math.min(.25,L/20)/L);},
