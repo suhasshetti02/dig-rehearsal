@@ -30,14 +30,72 @@ function debrief(s,r,bands) {
   ].join('\n\n');
 }
 
-export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,library,clip=null}) {
+function renderDebriefDOM(el, s, r, bands, onSelectUtility) {
+  if (!el) return;
+  const plain = debrief(s, r, bands);
+  if (typeof el.append !== 'function' || typeof document?.createElement !== 'function') {
+    el.textContent = plain;
+    return;
+  }
+  el.textContent = '';
+  const kpi = document.createElement('div');
+  kpi.className = 'db-kpis';
+  const cards = [
+    ['Strikes', String(r.strikes), r.strikes > 0 ? 'bad' : 'ok'],
+    ['Near miss', String(r.near), r.near > 0 ? 'warn' : ''],
+    ['Avoided', String(r.avoided), 'ok'],
+    ['Commit risk', `${Math.round(s.risk.overall * 100)}%`, ''],
+    ['Decision loss', fmt(s.decisionLoss), ''],
+    ['Realized loss', fmt(r.realizedLoss), ''],
+  ];
+  for (const [k, v, cls] of cards) {
+    const c = document.createElement('div');
+    c.className = `db-kpi ${cls}`;
+    const b = document.createElement('strong'); b.textContent = v;
+    const sp = document.createElement('span'); sp.textContent = k;
+    c.append(b, sp); kpi.append(c);
+  }
+  const meta = document.createElement('div');
+  meta.className = 'db-meta';
+  meta.textContent = `Mapped strike risk at commit: ${Math.round(s.risk.overall * 100)}% · ${fmt(s.length)}×${s.trench.width}×${s.trench.depth} m · Test holes: ${s.observations.length} used, ${s.remaining} left (cost ${fmt(s.cost)}) · Coverage: ${s.coverage.map(c => coverageLabels[c]).join(', ')}. Unmapped exposure is unquantified.`;
+  const tbl = document.createElement('table');
+  tbl.className = 'db-table';
+  const thead = document.createElement('thead');
+  const hr = document.createElement('tr');
+  for (const h of ['Utility', 'Outcome', 'Gap', 'Diff']) {
+    const th = document.createElement('th'); th.textContent = h; hr.append(th);
+  }
+  thead.append(hr);
+  const tbody = document.createElement('tbody');
+  for (const e of r.outcomes) {
+    const p = e.position;
+    const delta = Math.hypot(e.estimatedZ - p.z, e.estimatedY - p.y);
+    const tr = document.createElement('tr');
+    tr.className = `db-row ${e.kind}`;
+    tr.title = 'Click to highlight utility in 3D';
+    tr.onclick = () => onSelectUtility?.(e.id);
+    for (const val of [e.id, e.kind, `${fmt(e.clearance)} m`, `${fmt(delta)} m`]) {
+      const td = document.createElement('td'); td.textContent = val; tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  tbl.append(thead, tbody);
+  const note = document.createElement('div');
+  note.className = 'db-note';
+  note.textContent = `Seed ${s.seed}. Loss = cost + 0.05/m + weights (water 6, sewer 4, fibre 3, power 9; near miss 1). Synthetic scores only, not real-world damages. ${s.assumedDepth.length ? 'Assumed depth: ' + s.assumedDepth.join(', ') + '.' : ''}`;
+  el.append(kpi, meta, tbl, note);
+}
+
+export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,library,clip=null,street=null,onSelectUtility=null}) {
   const ownsLibrary=!library;
   library ??=createSurfaceLibrary();
   const newRun=()=>createExcavation({planner,lines,coverage,holes});
   let run=newRun();
+  let curStreet=street;
   const $=id=>document.getElementById(id);
-  const markers=[];
-  let expected=null, frame, start, soil, shoring, actualSolids, leadingPlane, lastEvent='';
+  const markers=[], effects=[];
+  let expected=null, frame, start, soil, shoring, spoil, actualSolids, leadingPlane, lastEvent='';
+  let paused=false, speed=1, virtualElapsed=0, lastFrameTime=null;
   const sync=()=>{
     expected=null;
     $('commit').disabled=planner.locked || !planner.state.b;
@@ -117,6 +175,18 @@ export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,l
     shoring.scale.x=0;
     scene.add(shoring);
 
+    // Restrained excavated soil spoil berm flanking trench shoulder (kept separate from 17-mesh soil check).
+    spoil=new THREE.Group();
+    spoil.position.copy(soil.position); spoil.rotation.copy(soil.rotation);
+    const spoilMat=library.material('earth',{color:0x66503f,roughness:0.96,...clipped});
+    const bermGeom=new THREE.BoxGeometry(frame.L*0.92,0.16,0.46);
+    const berm=new THREE.Mesh(bermGeom,spoilMat);
+    berm.position.set(frame.L/2,0.06,-(frame.half+0.42));
+    berm.receiveShadow=berm.castShadow=true;
+    spoil.add(berm);
+    spoil.scale.set(0,0,1);
+    scene.add(spoil);
+
     leadingPlane=new THREE.Plane(new THREE.Vector3(-frame.ux,0,-frame.uz),0);
     const trailing=new THREE.Plane(new THREE.Vector3(frame.ux,0,frame.uz),-(frame.ux*frame.ax+frame.uz*frame.az));
     for(const truth of truths) {
@@ -142,13 +212,23 @@ export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,l
   function clearSurfaces(){
     if(soil){disposeMeshes(soil);soil=null;}
     if(shoring){disposeMeshes(shoring);shoring=null;}
+    if(spoil){disposeMeshes(spoil);spoil=null;}
     if(actualSolids){disposeMeshes(actualSolids);actualSolids=null;}
     for(const marker of markers){marker.removeFromParent();marker.geometry.dispose();marker.material.dispose();}
     markers.length=0;
+    for(const fx of effects){fx.removeFromParent();fx.geometry.dispose();fx.material.dispose();}
+    effects.length=0;
+    paused=false; virtualElapsed=0; lastFrameTime=null;
+    curStreet?.excavatorRig?.setPose?.('idle', 1);
   }
   $('commit').onclick=()=>expected ? confirm() : review();
   return {
     review, confirm, cancel:sync,
+    setStreet(next){ curStreet = next; },
+    setPaused(p){ paused = !!p; },
+    get paused(){ return paused; },
+    setSpeed(s){ if (Number.isFinite(s) && s > 0) speed = s; },
+    get speed(){ return speed; },
     dispose(){clearSurfaces();if(ownsLibrary)library.dispose();},
     get reviewing() { return !!expected; },
     get run() { return run; },
@@ -173,10 +253,23 @@ export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,l
       $('reset').textContent='Reset scenario';
     },
     update(time) {
-    if(run.phase==='COMMITTED') { run.start(); start=time; }
+    if(run.phase==='COMMITTED') { run.start(); start=time; lastFrameTime=time; virtualElapsed=0; }
     if(run.phase!=='EXCAVATING') return;
-    const events=run.advance((time-start)/5000), progress=run.progress;
+    if(lastFrameTime===null) lastFrameTime=time;
+    const dt=Math.max(0, time-lastFrameTime);
+    lastFrameTime=time;
+    if(!paused) virtualElapsed+=dt*speed;
+    const events=run.advance(virtualElapsed/5000), progress=run.progress;
     soil.scale.x=progress; if(shoring)shoring.scale.x=progress;
+    if(spoil) spoil.scale.set(progress, Math.min(1, progress*1.3), 1);
+    if (curStreet?.excavatorRig?.setPose) {
+      const pose = progress < 0.14 ? 'lower'
+        : progress < 0.42 ? 'dig'
+          : progress < 0.64 ? 'curl'
+            : progress < 0.86 ? 'lift'
+              : progress < 0.99 ? 'return' : 'idle';
+      curStreet.excavatorRig.setPose(pose, 0.18);
+    }
     lens.excavate(frame,progress);
     leadingPlane.constant=frame.ax*frame.ux+frame.az*frame.uz+frame.L*progress;
     for(const truth of truths) truth.visible=progress>0;
@@ -185,6 +278,26 @@ export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,l
       const marker=new THREE.Mesh(new THREE.OctahedronGeometry(0.16),new THREE.MeshBasicMaterial({
         color:e.kind==='strike'?0xe33525:0xffbf45,depthTest:false}));
       marker.position.set(e.position.x,e.position.y,e.position.z); marker.renderOrder=8; scene.add(marker); markers.push(marker);
+      // Restrained utility-specific consequence indicator (zero flashing explosions)
+      if (e.kind === 'strike') {
+        if (e.type === 'water' || e.type === 'sewer') {
+          const puddle = new THREE.Mesh(
+            new THREE.CircleGeometry(0.38, 18).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({ color: e.type === 'water' ? 0x2d8fd5 : 0x4b7f48, transparent: true, opacity: 0.52, depthWrite: false })
+          );
+          puddle.position.set(e.position.x, Math.max(-frame.depth + 0.03, e.position.y - 0.12), e.position.z);
+          puddle.renderOrder = 7;
+          scene.add(puddle); effects.push(puddle);
+        } else {
+          const halo = new THREE.Mesh(
+            new THREE.RingGeometry(0.24, 0.34, 20).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({ color: e.type === 'power' ? 0xffae1a : 0x9b6dff, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthTest: false })
+          );
+          halo.position.set(e.position.x, e.position.y + 0.06, e.position.z);
+          halo.renderOrder = 9;
+          scene.add(halo); effects.push(halo);
+        }
+      }
       lastEvent=`${e.id} · ${e.kind==='strike'?consequences[e.type]:e.kind}`;
     }
     $('progress').value=progress;
@@ -192,7 +305,7 @@ export function wireExcavation({scene,planner,lines,coverage,holes,truths,lens,l
     if(run.phase==='COMPLETED') {
       for(const truth of truths) { truth.material.clippingPlanes=null; truth.material.needsUpdate=true; }
       if(actualSolids) for(const m of actualSolids.children) { m.material.clippingPlanes=null; m.material.needsUpdate=true; }
-      $('debrief').textContent=debrief(run.snapshot,run.report,coverage);
+      renderDebriefDOM($('debrief'), run.snapshot, run.report, coverage, onSelectUtility);
       $('reset').textContent='Replay this seed';
     }
   }};

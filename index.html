@@ -3,22 +3,82 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Dig Rehearsal</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%231c5f82'/><path d='M2 8h12' stroke='%23ffbf45' stroke-width='3'/></svg>" />
+  <title>DigRehearsal 3.1 — Subsurface Excavation Simulator</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230f2130'/><path d='M2 6h12' stroke='%232ad1c9' stroke-width='2'/><path d='M2 10.5h12' stroke='%23ffbf45' stroke-width='2.5'/></svg>" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
+  <div id="loading-overlay" role="status" aria-live="polite">
+    <div class="loading-card">
+      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="8" fill="#0f2130"/>
+        <path d="M5 13h26" stroke="#2ad1c9" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M5 20h26" stroke="#ffbf45" stroke-width="3" stroke-linecap="round"/>
+        <path d="M5 26.5h18" stroke="#e0523c" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      <div><strong>DigRehearsal 3.1</strong><span>Initializing 3D subsurface corridor…</span></div>
+    </div>
+  </div>
+
+  <div id="webgl-fallback" hidden role="alert">
+    <div class="fallback-card">
+      <h2>3D WebGL Renderer Unavailable</h2>
+      <p>DigRehearsal requires WebGL hardware or software graphics acceleration to render the interactive street and underground utility scene.</p>
+      <ul>
+        <li>Enable hardware acceleration in your browser settings and restart the browser.</li>
+        <li>Verify your GPU drivers are up to date (or open in Chrome, Edge, or Firefox).</li>
+        <li>If running in a restricted container or remote browser, WebGL may be disabled by policy.</li>
+      </ul>
+      <p id="webgl-error-detail" class="fallback-detail"></p>
+      <button type="button" onclick="location.reload()">Retry</button>
+    </div>
+  </div>
+
+  <div id="context-lost-banner" hidden role="alert">
+    WebGL graphics context lost. Waiting for GPU recovery… <button type="button" onclick="location.reload()">Reload</button>
+  </div>
+
+  <div id="status-strip" aria-live="polite">
+    <span id="strip-mode" class="chip chip-mode">Explore</span>
+    <span id="strip-holes" class="chip">Holes: 5</span>
+    <span id="strip-risk" class="chip chip-risk">Risk: —</span>
+  </div>
+
   <aside id="hud" aria-label="Simulation controls">
     <header class="hud-head">
-      <h1>Dig Rehearsal</h1>
-      <button id="paneltoggle" type="button" aria-expanded="true" title="Collapse or expand control panel">Hide</button>
+      <div class="brand">
+        <svg class="brand-mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <rect width="24" height="24" rx="5" fill="#0f2130"/>
+          <path d="M3 8.5h18" stroke="#2ad1c9" stroke-width="2" stroke-linecap="round"/>
+          <path d="M3 13.5h18" stroke="#ffbf45" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="15" cy="18" r="2.2" fill="#e0523c"/>
+        </svg>
+        <div>
+          <h1>DigRehearsal</h1>
+          <span class="brand-sub">v3.1 · Modern Urban Corridor</span>
+        </div>
+      </div>
+      <div class="head-actions">
+        <button id="helpToggle" type="button" class="icon-btn" title="Quick guide & shortcuts" aria-label="Help">?</button>
+        <button id="fullscreenToggle" type="button" class="icon-btn" title="Toggle fullscreen" aria-label="Fullscreen">⛶</button>
+        <button id="paneltoggle" type="button" aria-expanded="true" title="Collapse or expand control panel">Hide</button>
+      </div>
     </header>
+
+    <nav class="workspace-tabs" role="tablist" aria-label="Workflow workspaces">
+      <button type="button" role="tab" class="ws-tab active" data-ws="explore" aria-selected="true">Explore</button>
+      <button type="button" role="tab" class="ws-tab" data-ws="measure" aria-selected="false">Measure</button>
+      <button type="button" role="tab" class="ws-tab" data-ws="plan" aria-selected="false">Plan</button>
+      <button type="button" role="tab" class="ws-tab" data-ws="investigate" aria-selected="false">Investigate</button>
+      <button type="button" role="tab" class="ws-tab" data-ws="excavate" aria-selected="false">Excavate</button>
+    </nav>
+
     <div class="hud-body">
       <div id="inspection" aria-live="polite"></div>
       <div id="risk" class="risk-banner" aria-live="polite"></div>
 
-      <details open>
-        <summary>View &amp; Inspection</summary>
+      <details id="exploreSection" data-ws="explore" open>
+        <summary>Explore &amp; Inspection</summary>
         <div id="viewState" class="view-state" aria-live="polite">Street overview · above grade</div>
         <div class="preset-grid" role="group" aria-label="Camera presets">
           <button id="viewStreet" type="button" class="primary">Street</button>
@@ -26,8 +86,34 @@
           <button id="viewXray" type="button">X-ray</button>
           <button id="viewSection" type="button" disabled>Section</button>
         </div>
-        <button id="viewReset" type="button">Reset view</button>
-        <label class="inline-num">Quality <select id="gfxQuality"><option value="high" selected>High (PBR)</option><option value="balanced">Balanced (iGPU)</option><option value="low">Low (Fast)</option></select></label>
+        <div class="btn-row">
+          <button id="viewReset" type="button">Reset view</button>
+          <button id="presentToggle" type="button">Present</button>
+        </div>
+        <div class="sliders-2col">
+          <label class="stack-ctrl">Quality
+            <select id="gfxQuality">
+              <option value="auto">Auto</option>
+              <option value="high" selected>High (PBR)</option>
+              <option value="balanced">Balanced (iGPU)</option>
+              <option value="low">Low (Fast)</option>
+            </select>
+          </label>
+          <label class="stack-ctrl">Labels
+            <select id="labelMode">
+              <option value="detailed" selected>Detailed</option>
+              <option value="minimal">Minimal</option>
+              <option value="hidden">Hidden</option>
+            </select>
+          </label>
+        </div>
+        <label class="inline-num">Daylight
+          <select id="daylightPreset">
+            <option value="midday" selected>Midday</option>
+            <option value="morning">Morning</option>
+            <option value="afternoon">Late afternoon</option>
+          </select>
+        </label>
         <div class="slider-label"><span>Cut-away (slice ground)</span><output id="clipVal">8.0 m</output></div>
         <input id="clip" type="range" min="-8" max="8" step="0.1" value="8" />
         <div class="checks">
@@ -41,10 +127,29 @@
           <label><span class="slider-label"><span>Opacity</span><output id="opacityVal">1.00</output></span><input id="opacity" type="range" min="0.05" max="1" step="0.05" value="1" /></label>
           <label><span class="slider-label"><span>Lens size</span><output id="lensrVal">1.8 m</output></span><input id="lensr" type="range" min="0.8" max="3" step="0.1" value="1.8" /></label>
         </div>
+        <div class="audio-row">
+          <label class="row"><input id="audioMute" type="checkbox" /> Mute audio</label>
+          <label class="row audio-vol">Vol <input id="audioVol" type="range" min="0" max="1" step="0.05" value="0.5" /></label>
+        </div>
         <div id="legend"></div>
       </details>
 
-      <details open>
+      <details id="measureSection" data-ws="measure" open>
+        <summary>CAD Measurements</summary>
+        <div class="preset-grid" role="group" aria-label="Measurement modes">
+          <button id="mPipePipe" type="button">Pipe–Pipe gap</button>
+          <button id="mPointPoint" type="button">Point–Point 3D</button>
+          <button id="mPipeTrench" type="button">Pipe–Trench</button>
+          <button id="mPipeDepth" type="button">Pipe depth</button>
+        </div>
+        <div class="sliders-2col">
+          <label class="inline-num">Threshold (m)<input id="mThreshold" type="number" min="0" max="3" step="0.05" value="0.25" /></label>
+          <button id="mClear" type="button">Clear measure</button>
+        </div>
+        <div id="measureReadout" class="measure-readout" aria-live="polite"></div>
+      </details>
+
+      <details id="planSection" data-ws="plan" open>
         <summary>Trench Planning</summary>
         <div class="btn-row">
           <button id="plan" class="primary">Plan trench</button>
@@ -58,7 +163,7 @@
         <button id="sectiontoggle" aria-controls="sectionpane" aria-expanded="false" disabled>Inspect cross-section</button>
       </details>
 
-      <details open>
+      <details id="investigateSection" data-ws="investigate" open>
         <summary>Risk &amp; Guidance</summary>
         <div class="btn-row">
           <button id="hole">Test hole</button>
@@ -75,24 +180,17 @@
         </div>
       </details>
 
-      <details id="measureSection" open>
-        <summary>Utility Measurements</summary>
-        <div class="preset-grid" role="group" aria-label="Measurement modes">
-          <button id="mPipePipe" type="button">Pipe–Pipe gap</button>
-          <button id="mPointPoint" type="button">Point–Point 3D</button>
-          <button id="mPipeTrench" type="button">Pipe–Trench</button>
-          <button id="mPipeDepth" type="button">Pipe depth</button>
-        </div>
-        <div class="sliders-2col">
-          <label class="inline-num">Threshold (m)<input id="mThreshold" type="number" min="0" max="3" step="0.05" value="0.25" /></label>
-          <button id="mClear" type="button">Clear measure</button>
-        </div>
-        <div id="measureReadout" class="measure-readout" aria-live="polite"></div>
-      </details>
-
-      <details open>
+      <details id="excavateSection" data-ws="excavate" open>
         <summary>Excavation</summary>
         <button id="commit" class="accent" disabled>Commit excavation</button>
+        <div class="btn-row playback-row">
+          <button id="excavPause" type="button" disabled>Pause</button>
+          <select id="excavSpeed" aria-label="Excavation playback speed">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select>
+        </div>
         <div id="execution" class="status-line" aria-live="polite"></div>
         <progress id="progress" max="1" value="0" hidden></progress>
         <div id="debrief"></div>
@@ -167,9 +265,27 @@
         <div id="scenarioMsg" class="status-line" aria-live="polite"></div>
       </details>
 
-      <p class="hint">Drag to orbit (including below road), wheel to zoom. Click a pipe, test hole, or Enter VR.</p>
+      <p class="hint">Drag to orbit (including below road), wheel to zoom. Keys: 1–3 view presets, Esc cancel tool.</p>
     </div>
   </aside>
+
+  <div id="helpModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="helpTitle">DigRehearsal 3.1 — Quick Guide</h2>
+        <button id="helpClose" type="button" class="icon-btn" aria-label="Close help">×</button>
+      </div>
+      <ol class="help-steps">
+        <li><strong>Explore:</strong> Orbit above or below the street, toggle <em>X-ray</em>, slide <em>Cut-away</em>, or switch <em>Labels</em> (Detailed / Minimal / Hidden).</li>
+        <li><strong>Measure:</strong> Use CAD tools for Pipe–Pipe clearance, Point–Point 3D distance, Pipe–Trench gap, and Pipe depth with uncertainty bounds.</li>
+        <li><strong>Plan:</strong> Click <em>Plan trench</em> then click start &amp; end points on the road. Review the green-to-red risk strip and <em>Inspect cross-section</em>.</li>
+        <li><strong>Investigate:</strong> Place virtual <em>Test holes</em> to update beliefs, or click <em>Suggest hole (VoI)</em> and compare <em>Apply best plan</em>.</li>
+        <li><strong>Excavate:</strong> Commit and confirm to watch the articulated excavator dig and reveal simulated actual positions vs estimates.</li>
+      </ol>
+      <p class="help-note"><strong>Disclaimer:</strong> All utilities, strata, coverage bands, and loss scores are synthetic training models — never use for real-world excavation.</p>
+      <p class="help-note"><strong>Shortcuts:</strong> <code>1</code> Street · <code>2</code> Side view · <code>3</code> X-ray · <code>Esc</code> Cancel active tool · <code>H</code> Toggle panel.</p>
+    </div>
+  </div>
 
   <section id="sectionpane" aria-label="Trench cross-section" hidden>
     <canvas id="sectionplot" role="img"></canvas>

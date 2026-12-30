@@ -20,13 +20,21 @@ export function wireVoI({ scene, planner, lines, holes, calculate = computeVoI }
     const comp = $('plancompare');
     if (!comp) return;
     const prepared = prepareLines(lines);
-    const currRisk = planner.risk ?? estimateRisk(prepared, t, 400, mulberry32(42));
+    const currRisk = (planner.risk && planner.risk.revision === planner.revision)
+      ? planner.risk
+      : estimateRisk(prepared, t, 400, mulberry32(42));
     const recRisk = estimateRisk(prepared, { ...t, ...plan }, 400, mulberry32(42));
     const len = currRisk ? f(currRisk.length) : f(Math.hypot(t.b.x - t.a.x, t.b.z - t.a.z));
     const recLen = recRisk ? f(recRisk.length) : len;
     const shiftText = res.bestShift === 0 ? 'Keep current (0 m)' : `Shift ${res.bestShift > 0 ? '+' : ''}${res.bestShift} m`;
     const currLoss = res.currentLoss != null ? ` · Exp. loss ${f(res.currentLoss)}` : '';
     const recLoss = res.bestLoss != null ? ` · Exp. loss ${f(res.bestLoss)}` : '';
+    const ppDelta = (currRisk && recRisk)
+      ? Math.round((recRisk.overall - currRisk.overall) * 100)
+      : null;
+    const deltaTxt = ppDelta !== null
+      ? ` (${ppDelta > 0 ? '+' : ''}${ppDelta} pp)`
+      : '';
     comp.hidden = false;
     comp.innerHTML =
       `<div class="cmp-col"><strong>Current plan</strong>` +
@@ -36,17 +44,24 @@ export function wireVoI({ scene, planner, lines, holes, calculate = computeVoI }
       `<div class="cmp-col rec"><strong>Recommended (${shiftText})</strong>` +
       `<div>${pt(plan.a)} → ${pt(plan.b)}</div>` +
       `<div>${recLen} × ${f(t.width)} × ${f(t.depth)} m</div>` +
-      `<div>Mapped risk ${recRisk ? pct(recRisk.overall) : 'n/a'}${recLoss}</div></div>` +
+      `<div>Mapped risk ${recRisk ? pct(recRisk.overall) : 'n/a'}${deltaTxt}${recLoss}</div></div>` +
       `<div class="cmp-note">Model-based decision aid only; not a guarantee of safe excavation.</div>`;
   }
 
   function show(res, t, plan) {
     const max = Math.max(...res.results.map((r) => r.net), 0);
     for (const r of res.results) {
-      const k = max > 0 ? Math.max(0, r.net) / max : 0, rad = 0.3 + 0.5 * k;
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 0.05, 20),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(0.62 - 0.55 * k, 0.9, 0.5) }));
-      m.position.set(r.x, 0.12, r.z);
+      const k = max > 0 ? Math.max(0, r.net) / max : 0, rad = 0.28 + 0.44 * k;
+      const onSidewalk = Math.abs(r.z) > 4.0;
+      const m = new THREE.Mesh(
+        new THREE.CylinderGeometry(rad, rad, onSidewalk ? 0.025 : 0.05, 20),
+        new THREE.MeshBasicMaterial({
+          color: onSidewalk ? 0x6b7f8e : new THREE.Color().setHSL(0.62 - 0.55 * k, 0.88, 0.48),
+          transparent: onSidewalk || r.net <= 0,
+          opacity: onSidewalk ? 0.42 : r.net > 0 ? 0.92 : 0.72,
+        })
+      );
+      m.position.set(r.x, onSidewalk ? 0.07 : 0.12, r.z);
       group.add(m);
     }
     const good = res.results.filter((r) => r.net > 0).slice(0, 3);

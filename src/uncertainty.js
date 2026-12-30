@@ -47,6 +47,7 @@ export function buildUtilityMeshes(lines, library) {
   fittingsGroup.name = 'pipeFittings';
   const jointGeom = new THREE.CylinderGeometry(1, 1, 1, 14);
   let highlighted = null;
+  let labelMode = 'detailed'; // 'detailed' | 'minimal' | 'hidden'
   const _dummy = new THREE.Object3D();
   function buildFittings(l, pts, mat) {
     const broken = !l.record.depthAvailable;
@@ -70,6 +71,7 @@ export function buildUtilityMeshes(lines, library) {
     }
     if (!matrices.length) return null;
     const inst = new THREE.InstancedMesh(jointGeom, mat, matrices.length);
+    inst.userData.sharedGeom = true;
     matrices.forEach((mtx, i) => inst.setMatrixAt(i, mtx));
     inst.instanceMatrix.needsUpdate = true;
     return inst;
@@ -94,7 +96,7 @@ export function buildUtilityMeshes(lines, library) {
         library.material(pattern,{
           color:baseColor.clone(),
           emissive:baseColor.clone(),
-          emissiveIntensity:.12,
+          emissiveIntensity:.07,
           roughness,
           metalness,
           side:l.record.depthAvailable?THREE.FrontSide:THREE.DoubleSide,
@@ -139,11 +141,15 @@ export function buildUtilityMeshes(lines, library) {
     const samples = stations(l);
     const pts = samples.map(q => ({ x: q.x, y: q.y.estimated, z: q.z.estimated }));
     core.geometry.dispose(); shell.geometry.dispose(); leader.geometry.dispose();
-    if (item.fittingNode) item.fittingNode.removeFromParent();
+    if (item.fittingNode) {
+      item.fittingNode.dispose?.();
+      item.fittingNode.removeFromParent();
+      item.fittingNode = null;
+    }
     const radii = pts.map(() => l.radius);
     core.geometry = tube(pts, radii, radii, !l.record.depthAvailable, true, CORE_M);
     item.fittingNode = buildFittings(l, pts, fittingMat);
-    fittingsGroup.add(item.fittingNode);
+    if (item.fittingNode) fittingsGroup.add(item.fittingNode);
     shell.geometry = tube(pts, samples.map(q => l.radius + 1.5 * q.y.sd),
       samples.map(q => l.radius + 1.5 * q.z.sd), false, false, M);
     const q = queryBelief(l, anchor.x) ?? queryBelief(l, l.belief.xs[Math.floor(l.belief.xs.length / 2)]);
@@ -155,13 +161,31 @@ export function buildUtilityMeshes(lines, library) {
       new THREE.Vector3(lx, ly - LABEL_H * 0.35, lz),
     ]);
     const depth = describeUtilityDepth(l, q);
-    label.set([`${l.type.toUpperCase()} · ${l.id}`, `Grade ${l.quality} · ${depth.short}`]);
+    if (labelMode === 'minimal') {
+      const val = depth.state === 'unknown' ? 'depth ?' : `${(-q.y.estimated).toFixed(2)} m`;
+      label.set([`${l.id} · ${val}`]);
+    } else {
+      label.set([`${l.type.toUpperCase()} · ${l.id}`, `Grade ${l.quality} · ${depth.short}`]);
+    }
   });
+  function updateLabelTexts() {
+    for (const item of items) {
+      const { l, label, anchor } = item;
+      const q = queryBelief(l, anchor.x) ?? queryBelief(l, l.belief.xs[Math.floor(l.belief.xs.length / 2)]);
+      const depth = describeUtilityDepth(l, q);
+      if (labelMode === 'minimal') {
+        const val = depth.state === 'unknown' ? 'depth ?' : `${(-q.y.estimated).toFixed(2)} m`;
+        label.set([`${l.id} · ${val}`]);
+      } else {
+        label.set([`${l.type.toUpperCase()} · ${l.id}`, `Grade ${l.quality} · ${depth.short}`]);
+      }
+    }
+  }
   function applyHighlight() {
     for (const { l, baseColor, core, shell, label, leader } of items) {
       const active = highlighted && l.id === highlighted;
       core.material.color.copy(baseColor).multiplyScalar(!highlighted || active ? 1 : 0.68);
-      core.material.emissiveIntensity = !highlighted ? 0.12 : active ? 0.36 : 0.05;
+      core.material.emissiveIntensity = !highlighted ? 0.07 : active ? 0.30 : 0.03;
       shell.material.opacity = !highlighted ? 0.09 : active ? 0.13 : 0.04;
       leader.material.opacity = !highlighted ? 0.78 : active ? 1 : 0.35;
     }
@@ -176,12 +200,16 @@ export function buildUtilityMeshes(lines, library) {
       label.sprite.material.opacity = !id || active ? 1 : 0.72;
     }
   }
+  const lastCamPos = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const lastOccluded = new Map();
   function updateLabels(cameraOrPos, occluders = [], layout = null) {
     if (!cameraOrPos) return;
     const projCam = cameraOrPos.isCamera ? cameraOrPos : layout?.camera ?? null;
     const cameraPos = cameraOrPos.isCamera ? cameraOrPos.position : cameraOrPos;
     const checkBuildings = occluders.length > 0 && cameraPos.y >= -0.05 &&
       (Math.abs(cameraPos.z) > 9.5 || Math.abs(cameraPos.x) > 30);
+    const needRaycast = checkBuildings && cameraPos.distanceToSquared(lastCamPos) > 0.0064;
+    if (needRaycast) lastCamPos.copy(cameraPos);
 
     const candidates = [];
     for (const item of items) {
@@ -190,14 +218,26 @@ export function buildUtilityMeshes(lines, library) {
       const d = pos.distanceTo(cameraPos);
       let occluded = false;
       if (checkBuildings && d > 0.01) {
-        labelDir.subVectors(pos, cameraPos).divideScalar(d);
-        labelRay.set(cameraPos, labelDir);
-        labelRay.far = d;
-        occluded = labelRay.intersectObjects(occluders, false).length > 0;
+        if (needRaycast || !lastOccluded.has(l.id)) {
+          labelDir.subVectors(pos, cameraPos).divideScalar(d);
+          labelRay.set(cameraPos, labelDir);
+          labelRay.far = d;
+          occluded = labelRay.intersectObjects(occluders, false).length > 0;
+          lastOccluded.set(l.id, occluded);
+        } else {
+          occluded = lastOccluded.get(l.id);
+        }
       }
       const active = highlighted && l.id === highlighted;
+      if (labelMode === 'hidden' && !active) {
+        label.sprite.visible = false;
+        leader.visible = false;
+        continue;
+      }
+      const modeW = labelMode === 'minimal' ? LABEL_W * 0.72 : LABEL_W;
+      const modeH = labelMode === 'minimal' ? LABEL_H * 0.56 : LABEL_H;
       const distScale = Math.max(0.75, Math.min(2.6, d * 0.115)) * (active ? 1.14 : 1);
-      label.sprite.scale.set(LABEL_W * distScale, LABEL_H * distScale, 1);
+      label.sprite.scale.set(modeW * distScale, modeH * distScale, 1);
       const distFade = d <= 26 ? 1 : Math.max(0, Math.min(1, (38 - d) / 12));
       const baseOpacity = !highlighted || active ? 1 : 0.72;
       label.sprite.material.opacity = baseOpacity * distFade;
@@ -220,11 +260,14 @@ export function buildUtilityMeshes(lines, library) {
       const sy = (-labelProj.y * 0.5 + 0.5) * vh;
       const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(projCam.fov || 58) * 0.5);
       const pxPerMetre = vh / (2 * Math.max(0.5, d) * tanHalfFov);
-      const halfW = LABEL_W * distScale * pxPerMetre * 0.5;
-      const halfH = LABEL_H * distScale * pxPerMetre * 0.5;
+      const halfW = modeW * distScale * pxPerMetre * 0.5;
+      const halfH = modeH * distScale * pxPerMetre * 0.5;
       const outsideViewport = sx + halfW < 0 || sx - halfW > vw || sy + halfH < 0 || sy - halfH > vh;
       const behindSidebar = sidebarW > 0 && (active ? sx + halfW * 0.4 < sidebarW : sx - halfW * 0.85 < sidebarW);
-      if (outsideViewport || behindSidebar) {
+      const avoidHit = !active && Array.isArray(layout?.avoidRects) && layout.avoidRects.some(r =>
+        r && sx + halfW > r.left && sx - halfW < r.right && sy + halfH > r.top && sy - halfH < r.bottom
+      );
+      if (outsideViewport || behindSidebar || avoidHit) {
         label.sprite.visible = false;
         leader.visible = false;
         continue;
@@ -254,6 +297,12 @@ export function buildUtilityMeshes(lines, library) {
   populate(lines);
   refresh();
   return { group, fittingsGroup, shells, truths, cores, labels, pickTargets, refresh, highlight, updateLabels,
+    setLabelMode(mode = 'detailed') {
+      if (!['detailed', 'minimal', 'hidden'].includes(mode)) return;
+      labelMode = mode;
+      updateLabelTexts();
+    },
+    getLabelMode() { return labelMode; },
     setLines(nextLines) { populate(nextLines); refresh(); applyHighlight(); },
     dispose(){disposeMeshes(group);jointGeom.dispose();if(ownsLibrary)library.dispose();} };
 }

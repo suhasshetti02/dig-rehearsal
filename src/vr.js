@@ -22,6 +22,36 @@ function createErgonomicController(modeMat) {
   return model;
 }
 
+function createHandheldScanner() {
+  const scanner = new THREE.Group();
+  scanner.name = 'handheldSubsurfaceScanner';
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x26313c, roughness: 0.36, metalness: 0.42 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xe66524, roughness: 0.44, metalness: 0.14 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x161b20, roughness: 0.88, metalness: 0.06 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdbe3eb, roughness: 0.16, metalness: 0.88 });
+  const screenMat = new THREE.MeshBasicMaterial({ color: 0x124b59 });
+  const ledMat = new THREE.MeshStandardMaterial({ color: 0x2ad1c9, emissive: 0x2ad1c9, emissiveIntensity: 0.35, roughness: 0.22 });
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 0.11, 10), gripMat);
+  handle.position.set(0, -0.048, 0.032);
+  handle.rotation.x = 0.30;
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.046, 0.145), bodyMat);
+  housing.position.set(0, 0.015, -0.048);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.106, 0.014, 0.151), trimMat);
+  bumper.position.set(0, 0.008, -0.048);
+  const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.018, 16).rotateX(Math.PI / 2), chromeMat);
+  dish.position.set(0, 0.015, -0.122);
+  const lensCore = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.020, 14).rotateX(Math.PI / 2), ledMat);
+  lensCore.position.set(0, 0.015, -0.124);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.072, 0.038), screenMat);
+  screen.position.set(0, 0.040, -0.032);
+  screen.rotation.x = -Math.PI / 2 + 0.36;
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 8), ledMat);
+  led.position.set(0.038, 0.041, -0.082);
+  scanner.add(handle, housing, bumper, dish, lensCore, screen, led);
+  scanner.position.set(0, 0.03, -0.02);
+  return { group: scanner, screenMat, ledMat };
+}
+
 function createWristHUD() {
   const cv = typeof document !== 'undefined' && typeof document.createElement === 'function' ? document.createElement('canvas') : null;
   const ctx = cv?.getContext?.('2d') ?? null;
@@ -95,20 +125,21 @@ export function setupVR({
   const elevLevels = [
     { id: 'street', label: 'Grade (0 m)', y: 0 },
     { id: 'pit', label: 'Pit walk (-1.2 m)', y: -1.2 },
-    { id: 'underground', label: 'Underground (-1.6 m)', y: -1.6 },
+    { id: 'underground', label: 'Underground (-2.9 m)', y: -2.9 },
   ];
   let elevIdx = 0;
   let navPos = { x: 0, z: 0 };
   let navYaw = 0;
   let base = null;
+  let adaptiveUndergroundY = -2.9;
 
   function applyReferenceTransform() {
     if (!base || typeof XRRigidTransform === 'undefined') return;
     try {
       const half = navYaw * 0.5;
       const cos = Math.cos(half), sin = Math.sin(half);
-      // Transform positions rig horizontally at navPos, elevates to selected inspection depth, and rotates around Y.
-      const ey = -elevLevels[elevIdx].y;
+      const targetLevelY = elevLevels[elevIdx].id === 'underground' ? adaptiveUndergroundY : elevLevels[elevIdx].y;
+      const ey = -targetLevelY;
       const rx = -navPos.x * Math.cos(navYaw) - navPos.z * Math.sin(navYaw);
       const rz = navPos.x * Math.sin(navYaw) - navPos.z * Math.cos(navYaw);
       const xform = new XRRigidTransform(
@@ -138,6 +169,17 @@ export function setupVR({
     elevationLabel: () => elevLevels[elevIdx].label,
     cycleElevation() {
       elevIdx = (elevIdx + 1) % elevLevels.length;
+      if (elevLevels[elevIdx].id === 'underground') {
+        // Adaptive eye placement: sample current tracked eye height ONCE on mode transition
+        // so both seated (~1.1 m) and standing (~1.65 m) users sit near -1.35 m inside the pipe corridor.
+        const xrCam = renderer.xr.getCamera?.();
+        const trackedY = xrCam?.position?.y;
+        if (Number.isFinite(trackedY) && trackedY > 0.3 && trackedY < 2.4) {
+          adaptiveUndergroundY = Math.max(-3.0, Math.min(-1.8, -1.35 - trackedY));
+        } else {
+          adaptiveUndergroundY = -2.9;
+        }
+      }
       applyReferenceTransform();
       audio.turn();
     },
@@ -157,6 +199,7 @@ export function setupVR({
   scene.add(panel.mesh);
 
   const wrist = createWristHUD();
+  const scanner = createHandheldScanner();
   const caster = new THREE.Raycaster();
   const intersections = [];
   function panelHit(c) {
@@ -194,6 +237,7 @@ export function setupVR({
     reticle.renderOrder = 9; reticle.visible = false;
     c.add(body, line);
     if (i === 0) c.add(wrist.mesh);
+    if (i === 1) c.add(scanner.group);
     scene.add(reticle);
     c.userData = { body, line, reticle, modeMat };
 
@@ -384,11 +428,15 @@ export function setupVR({
       const p = holder && !panelHit(holder) ? aim(holder) : null;
       if (p) {
         lens.show(p);
+        scanner.ledMat.emissiveIntensity = 1.4;
+        scanner.screenMat.color.setHex(0x2ad1c9);
         const curPipe = utils?.cores?.find?.(m => m.material.emissiveIntensity > 0.3)?.userData?.utilityId ?? null;
         if (curPipe && curPipe !== lastLensPipe) audio.haptic(holder, 0.25, 25);
         lastLensPipe = curPipe;
       } else {
         lens.hide();
+        scanner.ledMat.emissiveIntensity = 0.25;
+        scanner.screenMat.color.setHex(0x185c6b);
         lastLensPipe = null;
       }
 
@@ -408,6 +456,8 @@ export function setupVR({
       removeListeners.forEach(remove => remove());
       panel.dispose();
       wrist.dispose();
+      scanner.group.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+      scanner.group.removeFromParent();
       audio.dispose();
       for (const c of controllers) {
         c.userData.body.traverse?.(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });

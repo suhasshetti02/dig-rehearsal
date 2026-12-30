@@ -14,8 +14,14 @@ export function wireTrenchUI(planner, coverage = []) {
   $('tdepth').oninput = (e) => { setOut('tdepthVal', `${(+e.target.value).toFixed(1)} m`); planner.setParams({ depth: +e.target.value }); };
   $('clear').onclick = () => { planner.clear(); $('risk').innerHTML = ''; };
   planner.onResult((r) => {
-    if (!r) {
-      $('risk').textContent = planner.state.a ? 'Select the second trench point.' : '';
+    if (planner.calculating) {
+      $('risk').textContent = 'Calculating...';
+      return;
+    }
+    if (!r || r.revision !== planner.revision) {
+      $('risk').textContent = planner.state.b
+        ? 'Risk unavailable'
+        : planner.state.a ? 'Select the second trench point.' : '';
       return;
     }
     const pct = (v) => Math.round(v * 100) + '%';

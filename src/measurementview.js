@@ -107,7 +107,9 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
   group.add(visualItems);
 
   const ptGeom = new THREE.SphereGeometry(0.085, 14, 12);
+  const arrowGeom = new THREE.ConeGeometry(0.075, 0.22, 10);
   const ringGeom = new THREE.RingGeometry(0.14, 0.21, 20).rotateX(-Math.PI / 2);
+  const UP_VEC = new THREE.Vector3(0, 1, 0);
 
   let tool = null; // null | 'pipe-pipe' | 'point-point' | 'pipe-trench' | 'pipe-depth'
   let threshold = 0.25;
@@ -121,7 +123,7 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
   function clearVisualItems() {
     visualItems.traverse((o) => {
       if (o.isMesh || o.isLine) {
-        if (o.geometry !== ptGeom && o.geometry !== ringGeom) o.geometry?.dispose();
+        if (o.geometry !== ptGeom && o.geometry !== ringGeom && o.geometry !== arrowGeom) o.geometry?.dispose();
         o.material?.dispose();
       }
     });
@@ -129,13 +131,15 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
     label.sprite.visible = false;
   }
 
-  function addWitnessSegment(p1, p2, badgeLines) {
+  function addWitnessSegment(p1, p2, badgeLines, colorHex = 0x2ad1c9) {
     const v1 = new THREE.Vector3(p1.x, p1.y, p1.z);
     const v2 = new THREE.Vector3(p2.x, p2.y, p2.z);
     const corner = new THREE.Vector3(p2.x, p1.y, p2.z);
+    const dir = new THREE.Vector3().subVectors(v2, v1);
+    const len = dir.length();
 
-    // Endpoint markers
-    const mMat = new THREE.MeshBasicMaterial({ color: 0xff922b, depthTest: false });
+    // CAD surface attachment markers
+    const mMat = new THREE.MeshBasicMaterial({ color: colorHex, depthTest: false });
     const m1 = new THREE.Mesh(ptGeom, mMat);
     const m2 = new THREE.Mesh(ptGeom, mMat.clone());
     m1.position.copy(v1);
@@ -143,15 +147,28 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
     m1.renderOrder = m2.renderOrder = 11;
     visualItems.add(m1, m2);
 
-    // Primary 3D dimension line
+    // Primary 3D CAD dimension line
     const dimLine = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([v1, v2]),
-      new THREE.LineBasicMaterial({ color: 0xffb703, depthTest: false })
+      new THREE.LineBasicMaterial({ color: colorHex, depthTest: false })
     );
     dimLine.renderOrder = 11;
     visualItems.add(dimLine);
 
-    // Orthogonal horizontal & vertical leg guides
+    // Double-ended engineering arrowheads (when line > 0.32 m)
+    if (len > 0.32) {
+      const unit = dir.clone().divideScalar(len);
+      const a1 = new THREE.Mesh(arrowGeom, new THREE.MeshBasicMaterial({ color: colorHex, depthTest: false }));
+      a1.position.copy(v1).addScaledVector(unit, 0.13);
+      a1.quaternion.setFromUnitVectors(UP_VEC, unit.clone().negate());
+      const a2 = new THREE.Mesh(arrowGeom, new THREE.MeshBasicMaterial({ color: colorHex, depthTest: false }));
+      a2.position.copy(v2).addScaledVector(unit, -0.13);
+      a2.quaternion.setFromUnitVectors(UP_VEC, unit);
+      a1.renderOrder = a2.renderOrder = 11;
+      visualItems.add(a1, a2);
+    }
+
+    // Orthogonal horizontal & vertical projection leg guides
     const legLine = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([v1, corner, v2]),
       new THREE.LineDashedMaterial({ color: 0x7ee6ff, dashSize: 0.16, gapSize: 0.1, depthTest: false })
@@ -160,9 +177,9 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
     legLine.renderOrder = 10;
     visualItems.add(legLine);
 
-    // Floating badge slightly above midpoint
+    // Floating CAD badge lifted clearly above the midpoint to avoid overlapping nearby pipe labels
     const mid = v1.clone().add(v2).multiplyScalar(0.5);
-    label.sprite.position.set(mid.x, Math.max(0.55, mid.y + 0.72), mid.z);
+    label.sprite.position.set(mid.x, Math.max(1.35, mid.y + 1.45), mid.z);
     label.set(badgeLines);
     label.sprite.visible = true;
   }
@@ -198,10 +215,11 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
     } else if (res.kind === 'pipe-to-pipe') {
       const m = res.minimum;
       const probTxt = res.uncertainty ? ` · P(≤${fmt(res.uncertainty.threshold)}m) ${pct(res.uncertainty.violationProb)}` : '';
+      const colorHex = (m.overlap || m.surfaceClearance <= threshold) ? 0xff5b4a : m.surfaceClearance <= threshold * 2 ? 0xffb703 : 0x2ad1c9;
       addWitnessSegment(m.pA, m.pB, [
         `Gap ${fmt(m.surfaceClearance)} m (Ctr ${fmt(m.centerDistance)} m)`,
         `Δxz ${fmt(m.horizontalSeparation)} m · Δy ${fmt(m.verticalSeparation)} m${probTxt}`,
-      ]);
+      ], colorHex);
       if (res.atPoints) {
         const ptLine = new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([
@@ -216,10 +234,11 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
     } else if (res.kind === 'pipe-to-trench') {
       const m = res.minimum;
       const probTxt = res.uncertainty ? ` · P(≤${fmt(res.uncertainty.threshold)}m) ${pct(res.uncertainty.violationProb)}` : '';
+      const colorHex = (m.overlap || m.surfaceClearance <= threshold) ? 0xff5b4a : 0x2ad1c9;
       addWitnessSegment(m.pA, m.pB, [
         `Trench Gap: ${fmt(m.surfaceClearance)} m`,
         `Δxz ${fmt(m.horizontalSeparation)} m · Δy ${fmt(m.verticalSeparation)} m${probTxt}`,
-      ]);
+      ], colorHex);
     }
   }
 
@@ -351,6 +370,7 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
     dispose() {
       clearVisualItems();
       ptGeom.dispose();
+      arrowGeom.dispose();
       ringGeom.dispose();
       label.dispose();
       group.removeFromParent();

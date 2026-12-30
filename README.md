@@ -29,13 +29,13 @@ Subsurface excavation frequently suffers from utility strikes because:
 
 ## 4. Features
 
-- **3D Street & Soil Environment:** Asphalt road, lane markings, gutters, crosswalks, curbs, sidewalks, drainage grates, manhole covers/service hatches, grounded surrounding buildings, retaining skirt, and five synthetic soil strata (`Topsoil`, `Compacted soil`, `Sandy soil`, `Clay-rich soil`, `Gravel / aggregate`) with deterministic procedural `128×128` textures.
-- **Solid & Missing-Depth Utilities:** Cylindrical pipe/cable cores (`water`, `sewer`, `power`, `fibre`), segmented/broken geometry for missing-depth lines (`depthAvailable: false`), translucent uncertainty shells, distance-aware floating labels with leader lines, and click/VR selection cards.
-- **Desktop Viewing & Inspection Modes:** **Street**, **Side view** (cutaway), **X-ray**, **Section**, and **Reset view** presets; free orbit above and below the road (`setBelowGround` automatically fades soil and hides the field/skirt below grade); continuous cut-away slider (`-8` to `+8 m`) with solid vertical soil cap; ground opacity slider; and ellipsoid X-ray lens with depth ruler and target beacon.
+- **3D Street & Soil Environment (v3.1 — Modern Urban Corridor):** Newly paved clean charcoal asphalt (`clean_asphalt` CC0), crisp road markings, crosswalks, curbs, hairline-joint architectural concrete footpaths (`concrete_pavement` CC0), drainage grates, manholes/service hatches, 5 contemporary building archetypes sharing 4 plaster facade materials (recessed blue-grey curtain glass, extruded mullions, glass-railed balconies, timber canopies, rooftop HVAC & solar panels, padded signage), extended continuation avenue & skyline, Y-forked layered avenue trees in kerb pits, concrete planters, timber benches, beveled Jersey barriers with reflective chevron bands, contoured parked sedans, industrial beveled mini-excavator v3.1, vertical `0.00 m → −3.00 m` engineering depth ruler, bundled `kloppenheim_06_puresky_1k.hdr` PMREM daylight sky (`Midday` / `Morning` / `Late afternoon`), and five natural synthetic soil strata backed by CC0 `brown_mud_02`, `sandy_gravel_02`, `sand_01` (with crack-free/Voronoi procedural fallback for offline & Node tests).
+- **Solid & Missing-Depth Utilities:** Utility-specific PBR finishes (`water` HDPE blue w/ joint rings, `sewer` matte green PVC, `power` ribbed red conduit, `fibre` orange duct), segmented/broken geometry for missing-depth lines (`depthAvailable: false`), translucent uncertainty shells, content-sized rounded pill labels with leader lines, and click/VR selection cards.
+- **Contextual Desktop UI & Inspection Modes:** 5 contextual workspace tabs (**Explore | Measure | Plan | Investigate | Excavate**); **Street**, **Side view** (cutaway), **X-ray**, **Section**, and **Reset view** presets; free orbit above and below the road (`setBelowGround`); continuous cut-away slider (`-8` to `+8 m`) with solid vertical soil cap; ground opacity slider; CAD measurements (point-to-point, pipe-to-pipe, depth, pipe-to-trench); and ellipsoid X-ray lens with depth ruler and target beacon.
 - **Custom Scenario & Utility Manager:** Add, edit, and delete utilities via numeric coordinates or interactive street path picking; versioned `schemaVersion: 1` JSON import/export (planning records only, never exporting hidden truth); built-in example scenario (`examples/custom-scenario.json`); and `localStorage` persistence.
-- **Risk, Test Holes & VoI Guidance:** 400-sample Monte Carlo strike-risk estimation, up to 5 test holes per scenario with local Gaussian/Kalman updates, Value-of-Information test-hole ranking, side-by-side **Current vs Recommended plan** comparison, cyan 3D shifted-trench preview, and stale-revision guards.
-- **Cross-Section, Excavation & Debrief:** Perpendicular 2D/3D cross-section viewer with 3D trench clearance, locked excavation confirmation, 5-second progressive soil reveal, strike/near-miss markers, and decision vs realized loss debrief with in-session replay.
-- **WebXR Support:** Single `#VRButton` entry point, dual controller ray pointers, world-space canvas VR menu (`vrpanel.js`), trigger selection/placement, grip X-ray lens, A/X mode cycling, B/Y VoI suggestion, and thumbstick teleportation.
+- **Risk, Test Holes & VoI Guidance:** 400-sample Monte Carlo strike-risk estimation with strict revision-checked synchronization across the top-right status strip, `#risk` panel, VoI comparison card, 3D heatmap, and VR tablet (`Calculating...` / `Risk unavailable` states prevent stale readings); up to 5 test holes per scenario with local Gaussian/Kalman updates; Value-of-Information test-hole ranking; and cyan 3D shifted-trench preview.
+- **Cross-Section, Excavation & Structured Debrief:** Perpendicular 2D/3D cross-section viewer with 3D trench clearance, locked excavation confirmation, spoil berms, progressive soil reveal with **`Pause`/`Resume` and `0.5×`/`1×`/`2×` playback controls**, strike/near-miss markers, **6-KPI + clickable per-utility debrief table**, and in-session replay.
+- **WebXR Support:** Single `#VRButton` entry point, adaptive underground eye height (`-1.35 − trackedY`, clamped `[-3.0, -1.8]`), dual controller ray pointers, world-space canvas VR menu (`vrpanel.js`), trigger selection/placement, grip X-ray lens, A/X mode cycling, B/Y VoI suggestion, thumbstick snap turning/teleportation, and spatial audio/haptics (`vraudio.js`).
 
 ## 5. Technology Stack
 
@@ -85,7 +85,7 @@ dig-rehearsal/
 │  ├─ vr.js                    WebXR session, controller rays, teleport, lens, picking
 │  ├─ vrpanel.js               World-space interactive VR menu canvas & UV button picking
 │  └─ style.css                Responsive HUD, scenario list/form, comparison, and section styles
-└─ test/                       Automated Node unit/integration tests (74 tests across 12 files)
+└─ test/                       Automated Node unit/integration tests (90 tests across 16 files)
 ```
 
 ## 7. Data Generation and Scenario Management
@@ -117,7 +117,7 @@ Utilities are piecewise linear capsules (`radius`: water `0.12 m`, sewer `0.20 m
 
 ## 9. Computer Graphics & WebXR Integration
 
-- **Graphics Techniques:** Procedural `128×128` `DataTexture` generation (`materials.js`), world-space planar UV tiling (`tiled`), world-Z clipping plane with moving vertical soil cap (`street.js`), custom GLSL fragment discard in `onBeforeCompile` for the ellipsoid X-ray lens and progressive trench soil cutout (`lens.js`), backface-culled translucent below-ground rendering (`setBelowGround`), distance-scaled sprite labels with building occlusion raycasting (`uncertainty.js`), and synchronized 2D/3D cross-section canvas textures (`sectionview.js`).
+- **Graphics Techniques:** Bundled CC0 Poly Haven PBR maps (`clean_asphalt`, `concrete_pavement`, `plastered_wall`, `brown_mud_02`, `sandy_gravel_02`, `sand_01`) + `kloppenheim_06_puresky_1k.hdr` (`RGBELoader` → `PMREMGenerator`) with seamless `256×256` procedural fallback (`64×64` in Node tests), buried-strata overdraw culling when solid above grade, world-space planar UV tiling (`tiled`), world-Z clipping plane with moving vertical soil cap & depth ruler (`street.js`), custom GLSL fragment discard in `onBeforeCompile` for the ellipsoid X-ray lens and progressive trench soil cutout (`lens.js`), backface-culled translucent below-ground rendering (`setBelowGround`), content-sized rounded pill labels (`labels.js`) with cached building occlusion raycasting (`uncertainty.js`), and synchronized 2D/3D cross-section canvas textures (`sectionview.js`).
 - **WebXR (`vr.js`, `vrpanel.js`):** Uses Three.js `VRButton` as the single XR entry control. Supports controller raycasting against the world-space `960×720` canvas menu, utilities/labels, and street plane; grip-activated X-ray lens; A/X mode cycling; B/Y VoI guidance; and thumbstick-press reference-space teleportation.
 
 ## 10. Installation & Running
@@ -196,13 +196,14 @@ Validation rules:
 ## 13. Testing Instructions
 
 ```bash
-# Run all 74 automated unit and integration tests
+# Run all 90 automated unit and integration tests
 npm test
 # or: node --test test/*.test.js
 
-# Run the production build and 31-step headless Chromium E2E validation + screenshot suite
+# Run the production build and headless Chromium E2E capture / verification suites
 npm run build
-node scripts/validate-browser.mjs
+node res_v2_1/tools/verify_v2_1.mjs
+node res_v3/tools/capture_v3.mjs
 ```
 
 ## 14. Project Screenshots

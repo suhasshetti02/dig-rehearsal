@@ -94,8 +94,8 @@ export function createLens(mats, scene, coverage = [], report = () => {}, onSele
       ring.position.set(p.x, 0.055, p.z);
       ring.scale.setScalar(surfaceRadius);
       gauge.position.set(p.x, 0, p.z);
-      // Offset the label above and behind the aperture so buried pipes stay unobstructed.
-      info.sprite.position.set(p.x, 1.85, p.z - Math.max(0.9, lens.radius * 0.6));
+      // Offset the label clearly above and behind the aperture so buried pipes & street labels stay legible.
+      info.sprite.position.set(p.x, 2.7, p.z - Math.max(1.2, lens.radius * 0.85));
       const n = nearest(p, uniforms.uLens.value);
       select(n ? n.l.id : null);
       const status = coverageAt(coverage, p);
@@ -127,6 +127,9 @@ export function createLens(mats, scene, coverage = [], report = () => {}, onSele
       select(null);
       uniforms.uLensR.value = 0;
       ring.visible = gauge.visible = info.sprite.visible = beacon.visible = false;
+    },
+    getReadoutWorldPos() {
+      return info.sprite.visible ? info.sprite.position : null;
     },
     dispose() {
       disposeMeshes(gauge);

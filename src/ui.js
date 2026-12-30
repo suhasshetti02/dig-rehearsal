@@ -31,6 +31,47 @@ export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths,
       toggleBtn.setAttribute('aria-expanded', String(!collapsed));
     };
   }
+  const presentBtn = $('presentToggle');
+  if (presentBtn && toggleBtn) {
+    presentBtn.onclick = () => toggleBtn.click();
+  }
+  const fsBtn = $('fullscreenToggle');
+  if (fsBtn && typeof document !== 'undefined') {
+    fsBtn.onclick = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    };
+  }
+  const helpBtn = $('helpToggle'), helpModal = $('helpModal'), helpClose = $('helpClose');
+  if (helpBtn && helpModal) {
+    helpBtn.onclick = () => { helpModal.hidden = false; };
+    helpClose?.addEventListener?.('click', () => { helpModal.hidden = true; });
+    helpModal?.addEventListener?.('click', (e) => { if (e.target === helpModal) helpModal.hidden = true; });
+  }
+  // True contextual workspace tabs: activates target section cleanly while keeping DOM state alive.
+  const wsTabs = typeof document !== 'undefined' && typeof document.querySelectorAll === 'function'
+    ? Array.from(document.querySelectorAll('.ws-tab'))
+    : [];
+  const wsSections = typeof document !== 'undefined' && typeof document.querySelectorAll === 'function'
+    ? Array.from(document.querySelectorAll('#hud details[data-ws]'))
+    : [];
+  function selectWorkspace(ws) {
+    wsTabs.forEach((t) => {
+      const active = t.dataset.ws === ws;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    wsSections.forEach((sec) => {
+      sec.open = sec.dataset.ws === ws;
+      if (sec.dataset.ws === ws) sec.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    });
+    const stripMode = $('strip-mode');
+    const matched = wsTabs.find((t) => t.dataset.ws === ws);
+    if (stripMode && matched) stripMode.textContent = matched.textContent;
+  }
+  wsTabs.forEach((tab) => {
+    tab.onclick = () => selectWorkspace(tab.dataset.ws);
+  });
   let currentOverlay = overlay, currentClip = clip, currentSetOpacity = setOpacity, currentSyncCutaway = syncCutaway;
   const setOut = (id, txt) => { const o = $(id); if (o) o.textContent = txt; };
   $('coverage').onchange = e => { currentOverlay.visible = e.target.checked; };
@@ -65,7 +106,11 @@ export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths,
       '<div class="legend-note">Solid core: estimated pipe (broken = depth unknown) · shell: positional uncertainty · gap paths are model continuations.</div>';
     if (onSelect) {
       legend.querySelectorAll?.('.legend-item').forEach(el => {
-        el.onclick = () => onSelect(el.dataset.id === activeId ? null : el.dataset.id);
+        el.onclick = () => {
+          const next = el.dataset.id === activeId ? null : el.dataset.id;
+          onSelect(next);
+          if (next) $('inspection')?.scrollIntoView?.({ block: 'nearest' });
+        };
       });
     }
   }

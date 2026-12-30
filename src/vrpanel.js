@@ -66,7 +66,7 @@ export function createVRMenu({
       title = 'Excavating · ' + percent(run.progress);
       rows = [execution.lastEvent || 'Advancing from trench start', 'Black lines reveal actual positions.'];
     } else {
-      const risk = planner.risk;
+      const risk = planner.risk && planner.risk.revision === planner.revision ? planner.risk : null;
       const mode = measurement?.tool ? `Measure (${measurement.tool})`
         : t.mode === 'trench' ? 'Place trench point'
         : t.mode === 'hole' ? 'Place test hole' : 'Inspect';

@@ -1,43 +1,77 @@
 import * as THREE from 'three';
 
-// Text drawn on a canvas and shown as a sprite that always faces the viewer.
+// Crisp content-sized text sprite that always faces the viewer without oversized empty boxes.
 export function makeLabel(w, h, accentColor = null) {
   const height = Math.round((512 * h) / w);
   const cv = typeof document !== 'undefined' && typeof document.createElement === 'function' ? document.createElement('canvas') : null;
   if (cv) { cv.width = 512; cv.height = height; }
   const ctx = cv?.getContext?.('2d') ?? null;
   const tex = ctx ? new THREE.CanvasTexture(cv) : null;
+  if (tex) tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
     map: tex, transparent: true, depthTest: false,
   }));
   sprite.scale.set(w, h, 1);
   sprite.renderOrder = 10;
   let last = null;
+  let widthRatio = 1;
+
   const set = (text) => {
     const lines = Array.isArray(text) ? text : [text], key = lines.join('|');
     sprite.userData.labelLines = lines;
-    if (key === last) return;                       // redraw only when the text changes
+    if (key === last) return;
     last = key;
     if (!ctx) return;
-    ctx.clearRect?.(0, 0, cv.width, cv.height);       // clear first, so old text never shows through
-    ctx.fillStyle = 'rgba(15, 27, 36, 0.92)';
-    ctx.fillRect(0, 0, cv.width, cv.height);
-    if (accentColor) {
-      ctx.fillStyle = accentColor;
-      ctx.fillRect(0, 0, 12, cv.height);
-    }
-    if (ctx.strokeRect) {
-      ctx.strokeStyle = accentColor || 'rgba(159, 216, 255, 0.38)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(1, 1, cv.width - 2, cv.height - 2);
-    }
-    const size = Math.min(44, Math.floor(cv.height / (lines.length + 0.6)));
-    const padX = accentColor ? 24 : 14;
-    const maxW = cv.width - padX - 10;
-    ctx.fillStyle = '#f2f7f9';
+    const size = Math.min(44, Math.floor(cv.height / (lines.length + 0.58)));
+    const padX = accentColor ? 26 : 16;
+
+    // Measure actual text width so short/minimal pills stay tight and content-sized!
+    let maxTextW = 0;
     lines.forEach((l, i) => {
-      ctx.font = `${i === 0 && lines.length > 1 ? '600 ' : ''}${size}px sans-serif`;
-      ctx.fillText(l, padX, size * (i + 1) + 4, maxW);
+      ctx.font = `${i === 0 && lines.length > 1 ? '600 ' : ''}${size}px system-ui, sans-serif`;
+      const mw = ctx.measureText ? ctx.measureText(l).width : l.length * size * 0.55;
+      if (mw > maxTextW) maxTextW = mw;
+    });
+    const boxW = Math.min(cv.width, Math.max(120, Math.round(maxTextW + padX + 20)));
+    widthRatio = boxW / cv.width;
+    sprite.userData.widthRatio = widthRatio;
+
+    ctx.clearRect?.(0, 0, cv.width, cv.height);
+    const drawX = Math.round((cv.width - boxW) / 2);
+    // Clean pill background centered inside canvas
+    ctx.fillStyle = 'rgba(13, 27, 38, 0.90)';
+    if (ctx.roundRect) {
+      ctx.beginPath();
+      ctx.roundRect(drawX, 2, boxW - 1, cv.height - 4, 12);
+      ctx.fill();
+      if (accentColor) {
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.roundRect(drawX, 2, 10, cv.height - 4, [12, 0, 0, 12]);
+        ctx.fill();
+      }
+      ctx.strokeStyle = accentColor || 'rgba(159, 216, 255, 0.42)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(drawX + 1, 3, boxW - 3, cv.height - 6, 12);
+      ctx.stroke();
+    } else {
+      ctx.fillRect(drawX, 0, boxW, cv.height);
+      if (accentColor) {
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(drawX, 0, 10, cv.height);
+      }
+      if (ctx.strokeRect) {
+        ctx.strokeStyle = accentColor || 'rgba(159, 216, 255, 0.42)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(drawX + 1, 1, boxW - 2, cv.height - 2);
+      }
+    }
+    const maxW = boxW - padX - 10;
+    ctx.fillStyle = '#f3f8fb';
+    lines.forEach((l, i) => {
+      ctx.font = `${i === 0 && lines.length > 1 ? '600 ' : ''}${size}px system-ui, sans-serif`;
+      ctx.fillText(l, drawX + padX, size * (i + 1) + 4, maxW);
     });
     tex.needsUpdate = true;
   };
@@ -52,7 +86,7 @@ export function makeLabel(w, h, accentColor = null) {
 export function describeUtilityDepth(line, q) {
   const rec = -q.y.recorded, est = -q.y.estimated;
   const priorVar = (line.sigma * 0.5) ** 2;
-  const verticalUpdated = line.belief.y.m.some(v => Math.abs(v) > 1e-6) ||
+  const verticalUpdated = line.belief.y.m.some((v) => Math.abs(v) > 1e-6) ||
     line.belief.y.P.some((row, i) => row[i] < priorVar - 1e-6);
   if (!line.record.depthAvailable && !verticalUpdated) {
     return { state: 'unknown', short: 'Depth not recorded', detail: 'Depth not recorded' };

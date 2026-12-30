@@ -3,9 +3,10 @@
 export function createVRAudio() {
   let ctx = null;
   let muted = false;
+  let volume = 0.5;
 
   function ensureContext() {
-    if (muted || typeof globalThis === 'undefined') return null;
+    if (muted || volume <= 0 || typeof globalThis === 'undefined') return null;
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AC) return null;
     if (!ctx) {
@@ -24,13 +25,14 @@ export function createVRAudio() {
       const now = ac.currentTime + delaySec;
       const osc = ac.createOscillator();
       const gain = ac.createGain();
+      const scaledGain = Math.max(0.0002, gainLevel * volume * 1.4);
       osc.type = type;
       osc.frequency.setValueAtTime(freq, now);
       if (endFreq && endFreq !== freq) {
         osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + durationSec);
       }
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(gainLevel, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(scaledGain, now + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
       osc.connect(gain);
       gain.connect(ac.destination);
@@ -50,10 +52,19 @@ export function createVRAudio() {
 
   return {
     get muted() { return muted; },
+    get volume() { return volume; },
     setMuted(v) { muted = !!v; },
+    setVolume(v) { if (Number.isFinite(v)) volume = Math.max(0, Math.min(1, v)); },
     haptic,
     click(c) { tone(640, 860, 0.04, 0.06, 'triangle'); haptic(c, 0.25, 25); },
     place(c) { tone(160, 82, 0.08, 0.10, 'sine'); haptic(c, 0.45, 45); },
+    scan() { tone(420, 620, 0.09, 0.04, 'sine'); },
+    dig() { tone(110, 68, 0.16, 0.06, 'sawtooth'); },
+    hydraulic() { tone(180, 240, 0.14, 0.035, 'triangle'); },
+    waterLeak() { tone(740, 480, 0.18, 0.05, 'sine'); },
+    powerWarn() { tone(210, 150, 0.15, 0.07, 'sawtooth'); tone(190, 130, 0.12, 0.05, 'sawtooth', 0.16); },
+    fibreWarn() { tone(980, 640, 0.10, 0.045, 'triangle'); },
+    nearMiss() { tone(520, 440, 0.11, 0.05, 'triangle'); },
     holeResult(detected, c) {
       if (detected) { tone(520, 780, 0.11, 0.08, 'sine'); haptic(c, 0.5, 60); }
       else { tone(240, 190, 0.09, 0.07, 'triangle'); haptic(c, 0.25, 35); }
