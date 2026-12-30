@@ -3,6 +3,7 @@ import { createVRMenu, createVRPanel } from './vrpanel.js';
 import { onStreet } from './scenario.js';
 import { createVRAudio } from './vraudio.js';
 import { formatMeasurementSummary } from './measurementview.js';
+import { formatRiskPct } from './format.js';
 
 function createErgonomicController(modeMat) {
   const model = new THREE.Group();
@@ -329,7 +330,7 @@ export function setupVR({
   listen(renderer.xr, 'sessionend', () => {
     base = null; panel.mesh.visible = false; squeeze.clear(); lens.hide();
     street?.setBelowGround?.(false);
-    if (execution.reviewing) execution.cancel();
+    if (execution.reviewing) execution.cancel('Review cancelled — XR session ended.');
     for (const c of controllers) { c.userData.reticle.visible = false; c.userData.prev = []; c.userData.snapLock = false; }
   });
 
@@ -444,7 +445,7 @@ export function setupVR({
       wrist.update({
         modeLabel: curMode ? `MODE: ${curMode.toUpperCase()}` : 'MODE: INSPECT',
         holesLeft: holes.remaining,
-        riskPct: planner.risk ? `${Math.round(planner.risk.overall * 100)}%` : 'n/a',
+        riskPct: planner.risk ? formatRiskPct(planner.risk.overall, planner.risk.anyHits, planner.risk.samples) : 'n/a',
         elevLabel: elevLevels[elevIdx].label,
         measTxt: measSummary?.primary ?? '',
       });

@@ -2,18 +2,19 @@ import * as THREE from 'three';
 
 // Heights are world metres. Clean, illustrative synthetic strata within the 3 m excavation slab.
 export const strata = [
-  { name: 'Topsoil', top: 0, bottom: -0.45, color: 0x624d3b, pattern: 'earth', roughness: 0.94 },
-  { name: 'Compacted soil', top: -0.45, bottom: -1.0, color: 0x87715d, pattern: 'compacted', roughness: 0.89 },
-  { name: 'Sandy soil', top: -1.0, bottom: -1.8, color: 0xc8ac7e, pattern: 'sand', roughness: 0.92 },
-  { name: 'Clay-rich soil', top: -1.8, bottom: -2.55, color: 0x9e6a4f, pattern: 'clay', roughness: 0.82 },
-  { name: 'Gravel / aggregate', top: -2.55, bottom: -3, color: 0x8b867e, pattern: 'gravel', roughness: 0.94 },
+  { name: 'Topsoil', top: 0, bottom: -0.45, color: 0x735b46, pattern: 'earth', roughness: 0.96 },
+  { name: 'Compacted soil', top: -0.45, bottom: -1.0, color: 0x947e68, pattern: 'compacted', roughness: 0.94 },
+  { name: 'Sandy soil', top: -1.0, bottom: -1.8, color: 0xcfb488, pattern: 'sand', roughness: 0.95 },
+  { name: 'Clay-rich soil', top: -1.8, bottom: -2.55, color: 0xb0785a, pattern: 'clay', roughness: 0.90 },
+  { name: 'Gravel / aggregate', top: -2.55, bottom: -3, color: 0x969188, pattern: 'gravel', roughness: 0.96 },
 ];
 export const surfaces = { asphalt: 0x3e434a, concrete: 0xc7c6bf, curb: 0xb4b3ac, marking: 0xf2f2ec };
+// Dielectric matte-satin HDPE/PVC/conduit scalar roughness (paired with ~0.92-1.0 roughnessMap to prevent double-squaring!).
 export const utilityFinishes = {
-  water: { roughness: 0.34, metalness: 0.05, pattern: 'barrel' },
-  sewer: { roughness: 0.56, metalness: 0.02, pattern: 'sewer' },
-  power: { roughness: 0.42, metalness: 0.04, pattern: 'jacket' },
-  fibre: { roughness: 0.30, metalness: 0.04, pattern: 'conduit' },
+  water: { roughness: 0.62, metalness: 0.03, pattern: 'barrel' },
+  sewer: { roughness: 0.74, metalness: 0.02, pattern: 'sewer' },
+  power: { roughness: 0.66, metalness: 0.03, pattern: 'jacket' },
+  fibre: { roughness: 0.58, metalness: 0.03, pattern: 'conduit' },
 };
 export function layerAtDepth(depth) {
   return strata.find((s) => depth < -s.bottom) ?? strata.at(-1);
@@ -184,30 +185,30 @@ function samplePBR(kind, x, y, sz) {
       return [clamp01(v0 + tint), v0, clamp01(v0 - tint * 0.6), clamp01(0.28 + mix * 0.52 + p1.edge * 0.12), 0.93];
     }
     case 'barrel': {
-      // Clean industrial blue HDPE water pipe with crisp axial seam & white locator band.
+      // Clean blue HDPE water pipe: roughnessMap near 1.0 so scalar roughness 0.62 controls dielectric response.
       const seam = u < 0.012 || (u > 0.494 && u < 0.506);
-      const stripe = Math.abs(v - 0.5) < 0.022;
-      const v0 = seam ? 0.80 : stripe ? 1.0 : clamp01(0.94 + (f2 - 0.5) * 0.04);
-      return [v0, v0, v0, seam ? 0.68 : 0.5 + (f2 - 0.5) * 0.03, stripe ? 0.24 : 0.34];
+      const stripe = Math.abs(v - 0.5) < 0.020;
+      const v0 = seam ? 0.82 : stripe ? 0.98 : clamp01(0.94 + (f2 - 0.5) * 0.04);
+      return [v0, v0, v0, seam ? 0.68 : 0.5 + (f2 - 0.5) * 0.03, stripe ? 0.88 : clamp01(0.95 + (f2 - 0.5) * 0.05)];
     }
     case 'sewer': {
-      // Clean green industrial PVC sewer pipe with smooth socket cuff shading.
+      // Clean green industrial PVC sewer pipe with soft matte-satin socket cuff shading.
       const socket = u < 0.03;
-      const v0 = clamp01((socket ? 0.82 : 0.93) + (f1 - 0.5) * 0.06);
-      return [v0, v0, v0, socket ? 0.72 : 0.5 + (f2 - 0.5) * 0.05, socket ? 0.48 : 0.56];
+      const v0 = clamp01((socket ? 0.80 : 0.93) + (f1 - 0.5) * 0.06);
+      return [v0, v0, v0, socket ? 0.72 : 0.5 + (f2 - 0.5) * 0.05, socket ? 0.92 : clamp01(0.97 + (f1 - 0.5) * 0.04)];
     }
     case 'jacket': {
-      // Red electrical protective conduit with subtle smooth corrugation & warning stripe.
-      const rib = Math.sin(u * Math.PI * 28) * 0.045;
-      const stripe = Math.abs(v - 0.5) < 0.024;
-      const v0 = stripe ? 0.74 : clamp01(0.94 + rib + (f2 - 0.5) * 0.03);
-      return [v0, v0, v0, clamp01(0.5 + rib * 1.6), stripe ? 0.36 : 0.42];
+      // Red electrical protective conduit with restrained corrugation & subtle warning stripe.
+      const rib = Math.sin(u * Math.PI * 28) * 0.04;
+      const stripe = Math.abs(v - 0.5) < 0.022;
+      const v0 = stripe ? 0.76 : clamp01(0.94 + rib + (f2 - 0.5) * 0.03);
+      return [v0, v0, v0, clamp01(0.5 + rib * 1.4), stripe ? 0.88 : clamp01(0.96 + rib * 0.4)];
     }
     case 'conduit': {
-      // Orange HDPE telecom duct with clean dual identification stripes.
-      const stripe = Math.abs(v - 0.44) < 0.018 || Math.abs(v - 0.56) < 0.018;
-      const v0 = stripe ? 1.0 : clamp01(0.93 + (f2 - 0.5) * 0.03);
-      return [v0, v0, v0, 0.5 + (f2 - 0.5) * 0.03, 0.28];
+      // Orange HDPE telecom duct with soft dual identification stripes.
+      const stripe = Math.abs(v - 0.44) < 0.016 || Math.abs(v - 0.56) < 0.016;
+      const v0 = stripe ? 0.98 : clamp01(0.93 + (f2 - 0.5) * 0.03);
+      return [v0, v0, v0, 0.5 + (f2 - 0.5) * 0.03, stripe ? 0.88 : clamp01(0.95 + (f2 - 0.5) * 0.04)];
     }
     case 'chevron': {
       // Crisp modern safety-orange & white reflective traffic barrier band.
@@ -248,10 +249,10 @@ const REAL_PBR_SPECS = {
   asphalt:   { base: 'clean_asphalt',     realColor: 0xd0d4da },
   concrete:  { base: 'concrete_pavement', realColor: 0xd8d6d0 },
   facade:    { base: 'plastered_wall',    realColor: null },     // keeps per-archetype architectural color tint
-  earth:     { base: 'brown_mud_02',      realColor: 0xb69c84 },
-  compacted: { base: 'sandy_gravel_02',   realColor: 0xc8b8a4 },
+  earth:     { base: 'brown_mud_02',      realColor: 0xd2b89e },
+  compacted: { base: 'sandy_gravel_02',   realColor: 0xd8c8b4 },
   sand:      { base: 'sand_01',           realColor: 0xe6d4b2 },
-  gravel:    { base: 'sandy_gravel_02',   realColor: 0xa6a8a8 },
+  gravel:    { base: 'sandy_gravel_02',   realColor: 0xbababa },
 };
 
 export function createSurfaceLibrary() {

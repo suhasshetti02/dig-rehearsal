@@ -18,6 +18,8 @@ import { setupVR } from './vr.js';
 import { onStreet } from './scenario.js';
 import { buildDefaultScenario, loadScenarioFromStorage } from './scenarioschema.js';
 import { wireScenarioManager } from './scenariomanager.js';
+import { formatRiskPct, breakdownOutcomes } from './format.js';
+import { queryBelief } from './belief.js';
 import {
   MAX_POLAR_ANGLE,
   MIN_CAMERA_DISTANCE,
@@ -69,7 +71,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.00;
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 
@@ -97,20 +99,20 @@ scene.fog = new THREE.Fog(0xdbe8f4, 52, 165);
 let envRT = createDaylightEnvironment(renderer);
 if (envRT?.texture) {
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.62;
+  scene.environmentIntensity = 0.52;
 }
 loadDaylightHDR(renderer, (hdrRT) => {
   const prev = envRT;
   envRT = hdrRT;
   if (qualityTier !== 'low') {
     scene.environment = envRT.texture;
-    scene.environmentIntensity = qualityTier === 'high' ? 0.65 : 0.48;
+    scene.environmentIntensity = qualityTier === 'high' ? 0.52 : 0.40;
   }
   prev?.dispose();
 });
-const hemi = new THREE.HemisphereLight(0xe6f2ff, 0x807e78, 1.15);
+const hemi = new THREE.HemisphereLight(0xe4effa, 0x7b7872, 1.08);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff5e4, 2.05);
+const sun = new THREE.DirectionalLight(0xfff4e2, 1.88);
 sun.position.set(18, 32, 6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -123,14 +125,14 @@ sun.shadow.camera.bottom = -19;
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.025;
 scene.add(sun);
-const fill = new THREE.DirectionalLight(0xd2e3f7, 0.42);
+const fill = new THREE.DirectionalLight(0xd0e0f2, 0.36);
 fill.position.set(-16, 12, -14);
 scene.add(fill);
 
 const DAYLIGHT_PRESETS = {
-  midday:    { pos: [18, 32, 6],   sunColor: 0xfff5e4, sunInt: 2.05, hemiSky: 0xe6f2ff, hemiGround: 0x807e78, bg: 0xdbe8f4, exp: 1.04 },
-  morning:   { pos: [28, 18, 12],  sunColor: 0xffe6c2, sunInt: 1.82, hemiSky: 0xdae9f9, hemiGround: 0x766e64, bg: 0xdce6f0, exp: 1.02 },
-  afternoon: { pos: [-26, 16, 12], sunColor: 0xffd5a6, sunInt: 1.68, hemiSky: 0xc2d7ee, hemiGround: 0x6f645a, bg: 0xe2dcd4, exp: 1.00 },
+  midday:    { pos: [18, 32, 6],   sunColor: 0xfff4e2, sunInt: 1.88, hemiSky: 0xe4effa, hemiGround: 0x7b7872, bg: 0xdbe8f4, exp: 1.00 },
+  morning:   { pos: [28, 18, 12],  sunColor: 0xffe6c2, sunInt: 1.72, hemiSky: 0xd8e8f8, hemiGround: 0x746d64, bg: 0xdce6f0, exp: 0.99 },
+  afternoon: { pos: [-26, 16, 12], sunColor: 0xffd5a6, sunInt: 1.58, hemiSky: 0xc2d7ee, hemiGround: 0x6f645a, bg: 0xe2dcd4, exp: 0.98 },
 };
 function applyDaylight(key) {
   const p = DAYLIGHT_PRESETS[key] ?? DAYLIGHT_PRESETS.midday;
@@ -218,7 +220,13 @@ function selectHole(idx) {
   if (idx !== null) clickedSelected = null;
   renderInspection();
 }
-ui = wireUI({ debug: params.get('debug') === '1', overlay: street.overlay, clip: street.clip, setOpacity: street.setOpacity, syncCutaway: street.syncCutaway, shells: utils.shells, truths: utils.truths, lines: data.lines, onSelect: selectUtility });
+let execution;
+ui = wireUI({
+  debug: params.get('debug') === '1',
+  overlay: street.overlay, clip: street.clip, setOpacity: street.setOpacity, syncCutaway: street.syncCutaway,
+  shells: utils.shells, truths: utils.truths, lines: data.lines, onSelect: selectUtility,
+  onWorkspaceChange: () => { if (execution?.reviewing) execution.cancel('Review cancelled — switched tab. Trench unchanged.'); },
+});
 const planner = createTrenchPlanner({ scene, camera, dom: renderer.domElement, seed: scenarioState.seed, lines: data.lines });
 wireTrenchUI(planner, data.coverage);
 const holes = createTestHoles({ scene, lines: data.lines, planner, utils });
@@ -229,7 +237,7 @@ const lens = createLens([...street.mats, ...street.extras], scene, data.coverage
   renderInspection();
 }, id => { lensSelected = id; renderInspection(); });
 lens.setLines(data.lines);
-const execution = wireExcavation({ scene, planner, lines: data.lines, coverage: data.coverage,
+execution = wireExcavation({ scene, planner, lines: data.lines, coverage: data.coverage,
   holes, truths: utils.truths, lens, library, clip: street.clip, street, onSelectUtility: selectUtility });
 const excavPauseBtn = document.getElementById('excavPause');
 const excavSpeedEl = document.getElementById('excavSpeed');
@@ -257,7 +265,7 @@ const stripHoles = document.getElementById('strip-holes');
 const stripRisk = document.getElementById('strip-risk');
 
 function syncStatusStrip(riskArg) {
-  if (stripHoles) stripHoles.textContent = `Holes: ${holes.remaining}`;
+  if (stripHoles) stripHoles.textContent = `Holes left: ${holes.remaining}`;
   if (stripRisk) {
     const r = riskArg !== undefined ? riskArg : planner.risk;
     const hasTrench = Boolean(trenchFrame(planner.state));
@@ -265,9 +273,9 @@ function syncStatusStrip(riskArg) {
       stripRisk.textContent = 'Calculating...';
       stripRisk.className = 'chip chip-risk';
     } else if (r && r.revision === planner.revision && Number.isFinite(r.overall)) {
-      const pct = Math.round(r.overall * 100);
-      stripRisk.textContent = `Risk: ${pct}%`;
-      stripRisk.className = `chip chip-risk ${pct >= 60 ? 'high' : pct >= 25 ? 'med' : 'low'}`;
+      const pctTxt = formatRiskPct(r.overall, r.anyHits, r.samples);
+      stripRisk.textContent = `Risk: ${pctTxt}`;
+      stripRisk.className = `chip chip-risk ${r.overall >= 0.6 ? 'high' : r.overall >= 0.25 ? 'med' : 'low'}`;
     } else if (hasTrench) {
       stripRisk.textContent = 'Risk unavailable';
       stripRisk.className = 'chip chip-risk';
@@ -279,11 +287,43 @@ function syncStatusStrip(riskArg) {
   if (stripMode) {
     if (execution.run.phase === 'EXCAVATING') stripMode.textContent = 'Excavating';
     else if (execution.run.phase === 'COMPLETED') stripMode.textContent = 'Debrief';
-    else if (measurement?.tool) stripMode.textContent = 'Measure';
-    else if (planner.state.mode === 'trench') stripMode.textContent = 'Plan trench';
-    else if (planner.state.mode === 'hole') stripMode.textContent = 'Test hole';
-    else stripMode.textContent = 'Explore';
+    else if (measurement?.tool) stripMode.textContent = `Tool: ${measurement.tool}`;
+    else if (planner.state.mode === 'trench') stripMode.textContent = 'Tool: Plan trench';
+    else if (planner.state.mode === 'hole') stripMode.textContent = 'Tool: Test hole';
+    else stripMode.textContent = 'Inspect';
   }
+}
+
+let savedMeasureView = null;
+const mInspectBtn = document.getElementById('mInspectToggle');
+function restoreMeasureView() {
+  if (!savedMeasureView) return;
+  const s = savedMeasureView;
+  savedMeasureView = null;
+  setGroundControls(s.clip, s.opacity);
+  camera.position.set(...s.pos);
+  controls.target.set(...s.target);
+  controls.update();
+  activePreset = s.preset;
+  lastViewKey = '';
+  if (mInspectBtn) mInspectBtn.textContent = 'Inspect X-ray';
+}
+if (mInspectBtn) {
+  mInspectBtn.onclick = () => {
+    if (savedMeasureView) {
+      restoreMeasureView();
+      return;
+    }
+    savedMeasureView = {
+      clip: street.clip.constant,
+      opacity: Number(document.getElementById('opacity')?.value ?? 1),
+      pos: [camera.position.x, camera.position.y, camera.position.z],
+      target: [controls.target.x, controls.target.y, controls.target.z],
+      preset: activePreset,
+    };
+    applyPreset('xray');
+    mInspectBtn.textContent = 'Restore view';
+  };
 }
 
 function renderMeasureReadout(res) {
@@ -293,6 +333,10 @@ function renderMeasureReadout(res) {
     btn.classList.toggle('primary', !lockedPhase && measurement?.tool === k);
     btn.disabled = lockedPhase;
   }
+  const activeIds = !lockedPhase && measurement?.tool
+    ? [measurement.selection?.selA, measurement.selection?.selB].filter(Boolean)
+    : [];
+  utils.setMeasureFilter?.(res && res.kind !== 'point-to-point' ? activeIds : null);
   if (!measureReadout) return;
   if (lockedPhase && !res) {
     measureReadout.textContent = '';
@@ -307,8 +351,18 @@ function renderMeasureReadout(res) {
   }
   measureReadout.innerHTML = '';
   const strong = document.createElement('strong');
-  strong.textContent = summary.title;
-  measureReadout.append(strong, summary.rows.join('\n'));
+  strong.textContent = summary.headline || summary.primary || summary.title;
+  const sub = document.createElement('div');
+  sub.className = 'measure-sub';
+  sub.textContent = summary.title;
+  const det = document.createElement('details');
+  det.className = 'measure-details';
+  const sum = document.createElement('summary');
+  sum.textContent = 'Details & sampled stats';
+  const body = document.createElement('div');
+  body.textContent = summary.rows.join('\n');
+  det.append(sum, body);
+  measureReadout.append(strong, sub, det);
 }
 measurement = createMeasurementView({
   scene,
@@ -322,6 +376,7 @@ for (const [toolName, btn] of Object.entries(measureBtns)) {
   if (btn) {
     btn.onclick = () => {
       if (execution.run.phase === 'COMMITTED' || execution.run.phase === 'EXCAVATING') return;
+      if (execution.reviewing) execution.cancel('Review cancelled — switched tool. Trench unchanged.');
       if (planner.state.mode) {
         planner.setMode(null);
         window.dispatchEvent(new Event('modechange'));
@@ -337,13 +392,16 @@ if (mThreshInput) {
 }
 if (mClearBtn) {
   mClearBtn.onclick = () => {
+    restoreMeasureView();
     measurement.clear();
     measurement.setTool(null);
+    utils.setMeasureFilter?.(null);
     renderMeasureReadout(null);
     syncStatusStrip();
   };
 }
 window.addEventListener('modechange', () => {
+  if (execution.reviewing && planner.state.mode) execution.cancel('Review cancelled — switched tool. Trench unchanged.');
   if (planner.state.mode && measurement.tool) {
     measurement.setTool(null);
     renderMeasureReadout(measurement.result);
@@ -376,9 +434,9 @@ function setQuality(choice) {
   renderer.shadowMap.type = tier === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   sun.castShadow = shadowsOn;
   fill.visible = tier === 'high';
-  hemi.intensity = tier === 'high' ? 1.15 : 1.38;
+  hemi.intensity = tier === 'high' ? 1.08 : 1.28;
   scene.environment = tier === 'low' ? null : (envRT?.texture ?? null);
-  scene.environmentIntensity = tier === 'high' ? 0.65 : 0.48;
+  scene.environmentIntensity = tier === 'high' ? 0.52 : 0.40;
   if (sun.shadow.mapSize.x !== res) {
     sun.shadow.mapSize.set(res, res);
     sun.shadow.map?.dispose();
@@ -500,12 +558,22 @@ if (presetButtons.xray) presetButtons.xray.onclick = () => applyPreset('xray');
 if (presetButtons.section) presetButtons.section.onclick = () => applyPreset('section');
 const viewResetBtn = document.getElementById('viewReset');
 if (viewResetBtn) viewResetBtn.onclick = () => applyPreset('street');
+const toggleUgBtn = document.getElementById('toggleUnderground');
+if (toggleUgBtn) {
+  toggleUgBtn.onclick = () => {
+    const isOpaque = Number(document.getElementById('opacity')?.value ?? 1) >= 0.99 && street.clip.constant >= 7.99;
+    applyPreset(isOpaque ? 'xray' : 'street');
+    toggleUgBtn.textContent = isOpaque ? 'Show opaque street' : 'Show underground utilities';
+  };
+}
 
-// Auto-collapse HUD on narrow mobile viewports so VRButton and 3D scene stay unobstructed.
+// Auto-collapse HUD and switch to compact minimal labels on narrow mobile viewports.
 if (innerWidth <= 720 && hudEl && !hudEl.classList.contains('collapsed')) {
   hudEl.classList.add('collapsed');
   const pt = document.getElementById('paneltoggle');
   if (pt) { pt.textContent = 'Controls'; pt.setAttribute('aria-expanded', 'false'); }
+  utils.setLabelMode?.('minimal');
+  if (labelModeEl) labelModeEl.value = 'minimal';
 }
 
 // Keyboard shortcuts (ignored when typing inside inputs/selects)
@@ -518,6 +586,7 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') {
     const helpModal = document.getElementById('helpModal');
     if (helpModal && !helpModal.hidden) { helpModal.hidden = true; return; }
+    if (execution.reviewing) { execution.cancel('Review cancelled — trench and budget unchanged.'); return; }
     if (measurement.tool) { measurement.setTool(null); renderMeasureReadout(measurement.result); }
     if (planner.state.mode) { planner.setMode(null); window.dispatchEvent(new Event('modechange')); }
     syncStatusStrip();
@@ -613,6 +682,8 @@ if (resetBtn) {
       lastLegendId = undefined;
       measurement.clear();
       measurement.setTool(null);
+      utils.setMeasureFilter?.(null);
+      restoreMeasureView();
       section.open(false);
       renderInspection();
       renderMeasureReadout(null);
@@ -625,6 +696,8 @@ if (resetBtn) {
       planner.reset();
       measurement.clear();
       measurement.setTool(null);
+      utils.setMeasureFilter?.(null);
+      restoreMeasureView();
       section.open(false);
       renderInspection();
       renderMeasureReadout(null);
@@ -758,6 +831,8 @@ Object.defineProperty(window, '__digInfo', {
       revision: { trench: rev.trench, belief: rev.belief, holes: rev.holes },
       holesRemaining: holes.remaining,
       holesUsed: holes.observations.length,
+      holeObservations: holes.observations,
+      voiPreviewEndpoints: guidance.getPreviewEndpoints?.() ?? null,
       trench: {
         a: planner.state.a ? { ...planner.state.a } : null,
         b: planner.state.b ? { ...planner.state.b } : null,
@@ -766,9 +841,17 @@ Object.defineProperty(window, '__digInfo', {
       },
       riskCalculating: planner.calculating,
       riskOverall: r ? r.overall : null,
+      riskAnyHits: r ? r.anyHits ?? null : null,
       riskSamples: r ? r.samples ?? null : null,
       riskSeed: r ? r.seed ?? null : null,
       riskRevisionMatches: Boolean(r && r.revision === rev),
+      reviewing: execution.reviewing,
+      cancelBtnVisible: Boolean(document.getElementById('cancelcommit') && !document.getElementById('cancelcommit').hidden),
+      excavatorInReach: execution.excavatorInReach,
+      strataVisibleCount: street.strataMeshes?.filter((b) => b.visible).length ?? 0,
+      offscreenUtils: utils.getOffscreenIds?.() ?? [],
+      contextCompact: utils.getContextCompact?.() ?? false,
+      debriefBreakdown: execution.run.report ? breakdownOutcomes(execution.run.report.outcomes) : null,
       stripRiskText: stripRisk?.textContent ?? '',
       panelRiskText: document.getElementById('risk')?.textContent ?? '',
       voiCompareText: document.getElementById('plancompare')?.textContent ?? '',
@@ -779,9 +862,50 @@ Object.defineProperty(window, '__digInfo', {
 });
 
 let lastPhase = execution.run.phase;
+let lastShadowTick = 0;
+let diagSkipShadowUpdate = false;
 let loadingDismissed = false;
 const lensProj = new THREE.Vector3();
 const avoidRects = [];
+const offscreenEl = document.getElementById('offscreen-utils');
+let lastOffscreenKey = '';
+function focusUtility(id) {
+  const line = data.lines.find((l) => l.id === id);
+  if (!line) return;
+  selectUtility(id);
+  const midX = line.belief.xs[Math.floor(line.belief.xs.length / 2)];
+  const mid = line.recorded.find((p) => p.x >= midX) ?? line.recorded[Math.floor(line.recorded.length / 2)];
+  if (mid) {
+    controls.target.set(mid.x, Math.min(-0.8, mid.y), mid.z);
+    if (camera.position.z < 5) camera.position.z = 9.5;
+    controls.update();
+  }
+}
+function syncOffscreenChips(ids) {
+  if (!offscreenEl) return;
+  const key = ids.join(',');
+  if (key === lastOffscreenKey) return;
+  lastOffscreenKey = key;
+  offscreenEl.textContent = '';
+  if (!ids.length || execution.run.phase === 'EXCAVATING' || Boolean(measurement?.tool)) {
+    offscreenEl.hidden = true;
+    return;
+  }
+  const lbl = document.createElement('span');
+  lbl.className = 'offscreen-label';
+  lbl.textContent = 'Focus:';
+  offscreenEl.append(lbl);
+  for (const id of ids) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'offscreen-chip';
+    btn.textContent = id;
+    btn.title = `Select and focus ${id}`;
+    btn.onclick = () => focusUtility(id);
+    offscreenEl.append(btn);
+  }
+  offscreenEl.hidden = false;
+}
 
 // Clean camera positioning helper for verification scripts (passes through identical constraints as user orbiting)
 window.__digCamera = {
@@ -798,6 +922,136 @@ window.__digCamera = {
   },
 };
 
+if (params.get('diag') === '1') {
+  window.__digDiag = {
+    getLights: () => ({
+      hemi: { color: '#' + hemi.color.getHexString(), ground: '#' + hemi.groundColor.getHexString(), intensity: hemi.intensity },
+      sun: { pos: sun.position.toArray(), color: '#' + sun.color.getHexString(), intensity: sun.intensity, castShadow: sun.castShadow, mapSize: [sun.shadow.mapSize.x, sun.shadow.mapSize.y], bias: sun.shadow.bias, normalBias: sun.shadow.normalBias },
+      fill: { visible: fill.visible, pos: fill.position.toArray(), color: '#' + fill.color.getHexString(), intensity: fill.intensity },
+      toneMapping: renderer.toneMapping,
+      toneMappingExposure: renderer.toneMappingExposure,
+      outputColorSpace: renderer.outputColorSpace,
+      environmentLoaded: Boolean(scene.environment),
+      environmentIntensity: scene.environmentIntensity,
+      shadowType: renderer.shadowMap.type,
+      shadowAutoUpdate: renderer.shadowMap.autoUpdate,
+      qualityTier,
+    }),
+    inspectMaterials: () => {
+      const pipeRows = utils.cores.map((mesh, i) => {
+        const m = mesh.material;
+        return {
+          id: data.lines[i]?.id,
+          type: data.lines[i]?.type,
+          color: '#' + m.color.getHexString(),
+          metalness: m.metalness,
+          roughness: m.roughness,
+          hasMap: Boolean(m.map),
+          mapCS: m.map?.colorSpace ?? null,
+          hasNormal: Boolean(m.normalMap),
+          normalCS: m.normalMap?.colorSpace ?? null,
+          normalScale: m.normalScale ? [m.normalScale.x, m.normalScale.y] : null,
+          hasRoughMap: Boolean(m.roughnessMap),
+          roughCS: m.roughnessMap?.colorSpace ?? null,
+          emissive: '#' + m.emissive.getHexString(),
+          emissiveIntensity: m.emissiveIntensity,
+          envMapIntensity: m.envMapIntensity,
+          clearcoat: m.clearcoat ?? null,
+          side: m.side,
+        };
+      });
+      const sample = (label, mat) => !mat ? null : {
+        label,
+        color: '#' + (mat.color?.getHexString?.() ?? 'ffffff'),
+        metalness: mat.metalness ?? null,
+        roughness: mat.roughness ?? null,
+        hasMap: Boolean(mat.map),
+        mapCS: mat.map?.colorSpace ?? null,
+        hasNormal: Boolean(mat.normalMap),
+        normalScale: mat.normalScale ? [mat.normalScale.x, mat.normalScale.y] : null,
+        hasRoughMap: Boolean(mat.roughnessMap),
+        envMapIntensity: mat.envMapIntensity ?? null,
+      };
+      const seen = [];
+      street.propsGroup.traverse((o) => {
+        if ((o.isMesh || o.isInstancedMesh) && o.material && !o.material.isMeshBasicMaterial) {
+          if (o === street.propsGroup.getObjectByName('siteExcavator')) return;
+          if (seen.length < 8 && !seen.some(s => s.m === o.material)) seen.push({ n: o.name || o.geometry?.type, m: o.material });
+        }
+      });
+      return {
+        pipes: pipeRows,
+        streetMats: street.mats.map((m, idx) => sample(`street.mats[${idx}]:${m.userData?.patternKind}`, m)),
+        props: seen.map((s) => sample(s.n, s.m)),
+      };
+    },
+    setTrial: (opts = {}) => {
+      if (opts.clearPipeRoughMap) {
+        utils.cores.forEach((mesh) => { mesh.material.roughnessMap = null; mesh.material.needsUpdate = true; });
+      }
+      if (opts.pipeRoughness != null) {
+        utils.cores.forEach((mesh) => { mesh.material.roughness = opts.pipeRoughness; mesh.material.needsUpdate = true; });
+      }
+      if (opts.pipeEnv != null) {
+        utils.cores.forEach((mesh) => { mesh.material.envMapIntensity = opts.pipeEnv; mesh.material.needsUpdate = true; });
+      }
+      if (opts.sunScale != null) sun.intensity = 2.05 * opts.sunScale;
+      if (opts.fillScale != null) fill.intensity = 0.42 * opts.fillScale;
+      if (opts.hemiScale != null) hemi.intensity = (qualityTier === 'high' ? 1.15 : 1.38) * opts.hemiScale;
+      if (opts.envIntensity != null) scene.environmentIntensity = opts.envIntensity;
+      renderer.shadowMap.needsUpdate = qualityTier !== 'low';
+    },
+    setXrayOpt: (opts = {}) => {
+      if (opts.hideStrata !== undefined) street.setXrayHideStrata?.(opts.hideStrata);
+      if (opts.frontSide !== undefined) street.setStrataFrontSide?.(opts.frontSide);
+      if (opts.noNormal !== undefined) {
+        street.mats.forEach((m) => {
+          if (opts.noNormal) {
+            if (!m.userData._savedNormal && m.normalMap) m.userData._savedNormal = m.normalMap;
+            m.normalMap = null;
+          } else if (m.userData._savedNormal) {
+            m.normalMap = m.userData._savedNormal;
+          }
+          m.needsUpdate = true;
+        });
+      }
+      return { strataVisible: street.strataMeshes?.filter((b) => b.visible).length ?? 0 };
+    },
+    setExcavOpt: (opts = {}) => {
+      if (opts.skipShadowUpdate !== undefined) diagSkipShadowUpdate = Boolean(opts.skipShadowUpdate);
+      if (opts.hideStrataInOpaqueExcav !== undefined) street.setHideStrataInOpaqueExcav?.(Boolean(opts.hideStrataInOpaqueExcav));
+      return { diagSkipShadowUpdate, strataVisible: street.strataMeshes?.filter((b) => b.visible).length ?? 0 };
+    },
+    queryStation: (x) => data.lines.map((l) => {
+      const q = queryBelief(l, x);
+      const xs = l.belief.xs;
+      let nearestIdx = 0, bestD = Infinity;
+      for (let i = 0; i < xs.length; i++) {
+        const d = Math.abs(xs[i] - x);
+        if (d < bestD) { bestD = d; nearestIdx = i; }
+      }
+      return {
+        id: l.id,
+        type: l.type,
+        depthAvailable: l.record.depthAvailable,
+        radius: l.radius,
+        queriedX: x,
+        nearestControlX: xs[nearestIdx],
+        nearestControlIndex: nearestIdx,
+        recorded: q ? { z: q.z.recorded, y: q.y.recorded } : null,
+        estimated: q ? { z: q.z.estimated, y: q.y.estimated } : null,
+        sdZ: q ? q.z.sd : null,
+        sdY: q ? q.y.sd : null,
+      };
+    }),
+    getLineCoords: (x = 0) => data.lines.map((l) => {
+      const idx = l.recorded.findIndex((p) => p.x >= x);
+      const p = l.recorded[Math.max(0, idx)];
+      return { id: l.id, type: l.type, depthAvailable: l.record.depthAvailable, radius: l.radius, recAt: p, beliefAt0: { z: l.belief.z.m[4], y: l.belief.y.m[4], sdZ: Math.sqrt(l.belief.z.P[4][4]), sdY: Math.sqrt(l.belief.y.P[4][4]) } };
+    }),
+  };
+}
+
 addEventListener('pagehide', event => { if (!event.persisted) { clearPathPickVisuals(); measurement.dispose(); vr.dispose(); section.dispose(); execution.dispose(); lens.dispose(); holes.dispose(); utils.dispose(); street.dispose(); library.dispose(); envRT?.dispose(); } });
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
@@ -805,6 +1059,14 @@ addEventListener('resize', () => {
 renderer.setAnimationLoop(time => {
   execution.update(time);
   const curPhase = execution.run.phase;
+  const shadowIntervalMs = execution.excavatorInReach ? 90 : 350;
+  if (curPhase === 'EXCAVATING' && qualityTier !== 'low' && !diagSkipShadowUpdate && time - lastShadowTick > shadowIntervalMs) {
+    renderer.shadowMap.needsUpdate = true;
+    lastShadowTick = time;
+  }
+  if (curPhase !== lastPhase && curPhase === 'COMPLETED' && qualityTier !== 'low') {
+    renderer.shadowMap.needsUpdate = true;
+  }
   if (excavPauseBtn) {
     excavPauseBtn.disabled = curPhase !== 'EXCAVATING';
     if (curPhase !== 'EXCAVATING') excavPauseBtn.textContent = 'Pause';
@@ -835,6 +1097,23 @@ renderer.setAnimationLoop(time => {
       const r = secEl.getBoundingClientRect();
       avoidRects.push({ left: r.left - 6, right: r.right + 6, top: r.top - 6, bottom: r.bottom + 6 });
     }
+    if (street.depthRuler?.visible) {
+      const rp = street.depthRuler.position;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, anyIn = false;
+      for (const [dx, dy] of [[-0.2, 0.25], [1.15, 0.25], [-0.2, -3.15], [1.15, -3.15]]) {
+        lensProj.set(rp.x + dx, rp.y + dy, rp.z).project(camera);
+        if (lensProj.z >= -1 && lensProj.z <= 1) {
+          anyIn = true;
+          const sx = (lensProj.x * 0.5 + 0.5) * innerWidth;
+          const sy = (-lensProj.y * 0.5 + 0.5) * innerHeight;
+          if (sx < minX) minX = sx;
+          if (sx > maxX) maxX = sx;
+          if (sy < minY) minY = sy;
+          if (sy > maxY) maxY = sy;
+        }
+      }
+      if (anyIn) avoidRects.push({ left: minX - 8, right: maxX + 8, top: minY - 6, bottom: maxY + 6 });
+    }
     const lensPos = lens.getReadoutWorldPos?.();
     if (lensPos) {
       lensProj.copy(lensPos).project(camera);
@@ -844,7 +1123,9 @@ renderer.setAnimationLoop(time => {
         avoidRects.push({ left: lx - 140, right: lx + 140, top: ly - 65, bottom: ly + 65 });
       }
     }
+    utils.setContextCompact?.(curPhase !== 'PLANNING' || Boolean(measurement.tool) || Boolean(planner.state.mode));
     utils.updateLabels(camera, street.buildings, { sidebarWidth, viewportWidth: innerWidth, viewportHeight: innerHeight, avoidRects });
+    syncOffscreenChips(utils.getOffscreenIds?.() ?? []);
     desktopLens.update();
     street.setLensActive?.(Boolean(lens.getReadoutWorldPos?.()));
     street.setExcavating?.(curPhase !== 'PLANNING');

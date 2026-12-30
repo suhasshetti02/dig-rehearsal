@@ -1,11 +1,16 @@
 import { footprintCoverage, coverageLabels } from './coverage.js';
 import { escapeHtml } from './ui.js';
+import { formatRiskPct } from './format.js';
 export function wireTrenchUI(planner, coverage = []) {
   const $ = (id) => document.getElementById(id);
   const labels = { plan: ['Plan trench', 'Planning: click start, then end'], hole: ['Test hole', 'Click the road to dig a hole'] };
   const modes = { plan: 'trench', hole: 'hole' };
   const paint = () => { for (const k in labels) $(k).textContent = labels[k][planner.state.mode === modes[k] ? 1 : 0]; };
-  const setMode = (id) => { planner.setMode(planner.state.mode === modes[id] ? null : modes[id]); paint(); };
+  const setMode = (id) => {
+    planner.setMode(planner.state.mode === modes[id] ? null : modes[id]);
+    paint();
+    window.dispatchEvent(new Event('modechange'));
+  };
   window.addEventListener('modechange', paint);
   const setOut = (id, txt) => { const o = $(id); if (o) o.textContent = txt; };
   $('plan').onclick = () => setMode('plan');
@@ -24,10 +29,22 @@ export function wireTrenchUI(planner, coverage = []) {
         : planner.state.a ? 'Select the second trench point.' : '';
       return;
     }
-    const pct = (v) => Math.round(v * 100) + '%';
     const areas = footprintCoverage(coverage, planner.state).map(s => coverageLabels[s]).join(', ');
-    $('risk').innerHTML = `<b>Mapped strike risk: ${pct(r.overall)}</b><div>Trench footprint: ${areas}.</div>` +
-      '<div>Unmapped exposure is unquantified. A low estimate does not establish safe excavation.</div>' +
-      r.perLine.map((l) => `<div>${escapeHtml(l.id)}: ${pct(l.p)}</div>`).join('');
+    const n = r.samples ?? null;
+    const rawUnion = (n && r.anyHits != null)
+      ? `${r.anyHits} ${r.anyHits === 1 ? 'hit' : 'hits'} in ${n} simulated layouts`
+      : '';
+    const legendHtml =
+      '<div class="seg-legend"><span class="seg-bar"></span>' +
+      '<span>Segment hit rate: 0% → 100% (union above = ≥1 mapped hit anywhere in trench)</span></div>';
+    $('risk').innerHTML = `<b>Mapped strike risk: ${formatRiskPct(r.overall, r.anyHits, n)}</b>` +
+      (rawUnion ? `<div class="raw-count">${rawUnion}</div>` : '') +
+      legendHtml +
+      `<div>Trench footprint: ${areas}.</div>` +
+      '<div>Unmapped exposure is unquantified. Estimated probabilities cannot declare a trench safe or clear.</div>' +
+      r.perLine.map((l) => {
+        const hitTxt = (n && l.hits != null) ? ` (${l.hits}/${n})` : '';
+        return `<div>${escapeHtml(l.id)}: ${formatRiskPct(l.p, l.hits, n)}${hitTxt}</div>`;
+      }).join('');
   });
 }

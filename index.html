@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>DigRehearsal 3.1 — Subsurface Excavation Simulator</title>
+  <title>DigRehearsal 3.2.1 — Subsurface Excavation Simulator</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230f2130'/><path d='M2 6h12' stroke='%232ad1c9' stroke-width='2'/><path d='M2 10.5h12' stroke='%23ffbf45' stroke-width='2.5'/></svg>" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
@@ -16,7 +16,7 @@
         <path d="M5 20h26" stroke="#ffbf45" stroke-width="3" stroke-linecap="round"/>
         <path d="M5 26.5h18" stroke="#e0523c" stroke-width="2.5" stroke-linecap="round"/>
       </svg>
-      <div><strong>DigRehearsal 3.1</strong><span>Initializing 3D subsurface corridor…</span></div>
+      <div><strong>DigRehearsal 3.2.1</strong><span>Initializing 3D subsurface corridor…</span></div>
     </div>
   </div>
 
@@ -43,6 +43,7 @@
     <span id="strip-holes" class="chip">Holes: 5</span>
     <span id="strip-risk" class="chip chip-risk">Risk: —</span>
   </div>
+  <div id="offscreen-utils" hidden aria-label="Offscreen utilities"></div>
 
   <aside id="hud" aria-label="Simulation controls">
     <header class="hud-head">
@@ -55,7 +56,7 @@
         </svg>
         <div>
           <h1>DigRehearsal</h1>
-          <span class="brand-sub">v3.1 · Modern Urban Corridor</span>
+          <span class="brand-sub">v3.2.1 · Modern Urban Corridor</span>
         </div>
       </div>
       <div class="head-actions">
@@ -80,11 +81,12 @@
       <details id="exploreSection" data-ws="explore" open>
         <summary>Explore &amp; Inspection</summary>
         <div id="viewState" class="view-state" aria-live="polite">Street overview · above grade</div>
+        <button id="toggleUnderground" type="button" class="cta-underground">Show underground utilities</button>
         <div class="preset-grid" role="group" aria-label="Camera presets">
           <button id="viewStreet" type="button" class="primary">Street</button>
           <button id="viewSide" type="button">Side view</button>
           <button id="viewXray" type="button">X-ray</button>
-          <button id="viewSection" type="button" disabled>Section</button>
+          <button id="viewSection" type="button" disabled title="Plan a trench first to inspect its cross-section">Section</button>
         </div>
         <div class="btn-row">
           <button id="viewReset" type="button">Reset view</button>
@@ -134,7 +136,7 @@
         <div id="legend"></div>
       </details>
 
-      <details id="measureSection" data-ws="measure" open>
+      <details id="measureSection" data-ws="measure">
         <summary>CAD Measurements</summary>
         <div class="preset-grid" role="group" aria-label="Measurement modes">
           <button id="mPipePipe" type="button">Pipe–Pipe gap</button>
@@ -144,12 +146,12 @@
         </div>
         <div class="sliders-2col">
           <label class="inline-num">Threshold (m)<input id="mThreshold" type="number" min="0" max="3" step="0.05" value="0.25" /></label>
-          <button id="mClear" type="button">Clear measure</button>
+          <div class="btn-row"><button id="mInspectToggle" type="button">Inspect X-ray</button><button id="mClear" type="button">Clear</button></div>
         </div>
         <div id="measureReadout" class="measure-readout" aria-live="polite"></div>
       </details>
 
-      <details id="planSection" data-ws="plan" open>
+      <details id="planSection" data-ws="plan">
         <summary>Trench Planning</summary>
         <div class="btn-row">
           <button id="plan" class="primary">Plan trench</button>
@@ -160,16 +162,18 @@
           <label><span class="slider-label"><span>Depth</span><output id="tdepthVal">1.5 m</output></span><input id="tdepth" type="range" min="0.5" max="3" step="0.1" value="1.5" /></label>
         </div>
         <label class="inline-num">Near-miss clearance (m)<input id="near" type="number" min="0" step="0.05" value="0.25"></label>
-        <button id="sectiontoggle" aria-controls="sectionpane" aria-expanded="false" disabled>Inspect cross-section</button>
+        <button id="sectiontoggle" aria-controls="sectionpane" aria-expanded="false" disabled title="Plan a trench first">Inspect cross-section</button>
+        <div class="disabled-hint">Plan a trench (start &amp; end on road) to enable Section &amp; Guidance.</div>
       </details>
 
-      <details id="investigateSection" data-ws="investigate" open>
+      <details id="investigateSection" data-ws="investigate">
         <summary>Risk &amp; Guidance</summary>
         <div class="btn-row">
           <button id="hole">Test hole</button>
-          <button id="suggest" disabled>Suggest hole (VoI)</button>
+          <button id="suggest" disabled title="Plan a trench first to run VoI analysis">Suggest hole (VoI)</button>
         </div>
         <div id="holes" class="status-line"></div>
+        <div class="disabled-hint">Empty test holes spend budget without updating belief under the current model.</div>
         <label><span class="slider-label"><span>Test-hole cost</span><output id="hcostVal">0.10</output></span><input id="hcost" type="range" min="0" max="1" step="0.05" value="0.1" /></label>
         <button id="digtop" disabled>Dig top suggestion</button>
         <div id="voi" class="status-line"></div>
@@ -180,9 +184,12 @@
         </div>
       </details>
 
-      <details id="excavateSection" data-ws="excavate" open>
+      <details id="excavateSection" data-ws="excavate">
         <summary>Excavation</summary>
-        <button id="commit" class="accent" disabled>Commit excavation</button>
+        <div class="btn-row">
+          <button id="commit" class="accent" disabled title="Plan a trench first to commit excavation">Commit excavation</button>
+          <button id="cancelcommit" type="button" hidden>Cancel review</button>
+        </div>
         <div class="btn-row playback-row">
           <button id="excavPause" type="button" disabled>Pause</button>
           <select id="excavSpeed" aria-label="Excavation playback speed">
@@ -272,7 +279,7 @@
   <div id="helpModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="helpTitle">DigRehearsal 3.1 — Quick Guide</h2>
+        <h2 id="helpTitle">DigRehearsal 3.2.1 — Quick Guide</h2>
         <button id="helpClose" type="button" class="icon-btn" aria-label="Close help">×</button>
       </div>
       <ol class="help-steps">

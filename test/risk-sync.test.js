@@ -147,7 +147,7 @@ test('v2.1: continuous end-to-end workflow preserves scenario, exact applied end
   // 4. Generate VoI guidance & verify comparison matches authoritative risk
   await sys.get('suggest').onclick();
   assert.match(sys.get('plancompare').innerHTML, /Mapped risk 100%/);
-  assert.match(sys.get('plancompare').innerHTML, /Mapped risk 17%/);
+  assert.match(sys.get('plancompare').innerHTML, /Mapped risk 16\.5%/);
   const expectedApplied = shiftedEndpoints(sys.planner.state, -1);
 
   // 5. Apply best plan -> old risk invalidated, new risk matches preview (17%) & endpoints match exactly
@@ -157,7 +157,7 @@ test('v2.1: continuous end-to-end workflow preserves scenario, exact applied end
   assert.deepEqual(sys.planner.state.b, expectedApplied.b);
   assert.equal(Math.round(sys.planner.risk.overall * 100), 17);
   assert.equal(sys.stripEvents.at(-1).overall, sys.planner.risk.overall);
-  assert.match(sys.get('risk').innerHTML, /Mapped strike risk: 17%/);
+  assert.match(sys.get('risk').innerHTML, /Mapped strike risk: 16\.5%/);
 
   // 6. Commit exact applied trench & verify immutable snapshot agreement
   const appliedRisk = sys.planner.risk;
@@ -172,7 +172,7 @@ test('v2.1: continuous end-to-end workflow preserves scenario, exact applied end
   sys.execution.update(0);
   sys.execution.update(5500);
   assert.equal(sys.execution.run.phase, 'COMPLETED');
-  assert.match(sys.get('debrief').textContent, /Mapped strike risk at commit: 17%/);
+  assert.match(sys.get('debrief').textContent, /Mapped strike risk at commit: 16\.5%/);
   assert.match(sys.get('debrief').textContent, /Test holes: 1 used, 4 left/);
 
   // 8. Replay resets revision, holes, risk & UI cleanly

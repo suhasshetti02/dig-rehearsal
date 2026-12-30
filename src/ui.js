@@ -20,7 +20,7 @@ export function formatUtilityCard(line, x = 0) {
   };
 }
 
-export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths, lines, debug = false, onSelect = null }) {
+export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths, lines, debug = false, onSelect = null, onWorkspaceChange = null }) {
   const $ = (id) => document.getElementById(id);
   const toggleBtn = $('paneltoggle');
   if (toggleBtn) {
@@ -56,6 +56,8 @@ export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths,
     ? Array.from(document.querySelectorAll('#hud details[data-ws]'))
     : [];
   function selectWorkspace(ws) {
+    const prev = wsTabs.find((t) => t.classList.contains('active'))?.dataset.ws ?? null;
+    if (prev && prev !== ws) onWorkspaceChange?.(ws, prev);
     wsTabs.forEach((t) => {
       const active = t.dataset.ws === ws;
       t.classList.toggle('active', active);
@@ -65,9 +67,7 @@ export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths,
       sec.open = sec.dataset.ws === ws;
       if (sec.dataset.ws === ws) sec.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     });
-    const stripMode = $('strip-mode');
-    const matched = wsTabs.find((t) => t.dataset.ws === ws);
-    if (stripMode && matched) stripMode.textContent = matched.textContent;
+    // Keep top-right tool chip dedicated to active tool/phase (tab highlight indicates active workspace).
   }
   wsTabs.forEach((tab) => {
     tab.onclick = () => selectWorkspace(tab.dataset.ws);
@@ -100,10 +100,10 @@ export function wireUI({ overlay, clip, setOpacity, syncCutaway, shells, truths,
       const depth = describeUtilityDepth(l, queryBelief(l, mid));
       const cls = ['legend-item', l.id === activeId ? 'active' : ''].filter(Boolean).join(' ');
       const safeId = escapeHtml(l.id);
-      return `<div class="${cls}" data-id="${safeId}"><i class="${l.record.depthAvailable ? '' : 'unknown'}" style="background:${hex}"></i><span><strong>${escapeHtml(l.type.toUpperCase())}</strong> · ${safeId}<span class="legend-meta">Grade ${escapeHtml(l.quality)} · ${escapeHtml(depth.short)}</span></span></div>`;
+      return `<div class="${cls}" data-id="${safeId}"><i class="${l.record.depthAvailable ? '' : 'unknown'}" style="background:${hex}"></i><span><strong>${escapeHtml(l.type.toUpperCase())}</strong> · ${safeId}${l.record.depthAvailable ? '' : ' <span class="muted-hint">(depth ?)</span>'}<span class="legend-meta">Grade ${escapeHtml(l.quality)} · ${escapeHtml(depth.short)}</span></span></div>`;
     }).join('') +
       '<div class="legend-cov"><span class="cov-chip"><i style="background:#eef2f5;border:1px solid #9ab"></i>Documented</span><span class="cov-chip"><i style="background:#ffbf45"></i>Partial</span><span class="cov-chip"><i style="background:#9663ba"></i>No local records</span></div>' +
-      '<div class="legend-note">Solid core: estimated pipe (broken = depth unknown) · shell: positional uncertainty · gap paths are model continuations.</div>';
+      '<div class="legend-note">Solid core: estimated pipe · dashed guide: missing depth (assumed model path) · rings/shell: ±1.5 SD uncertainty envelope (not a formal confidence %).</div>';
     if (onSelect) {
       legend.querySelectorAll?.('.legend-item').forEach(el => {
         el.onclick = () => {

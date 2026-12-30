@@ -6,9 +6,10 @@ import {
   measurePipeToTrench,
 } from './measurement.js';
 import { makeLabel } from './labels.js';
+import { formatRiskPct } from './format.js';
 
 const fmt = (v) => Number(v).toFixed(2);
-const pct = (v) => `${Math.round(v * 100)}%`;
+const pct = (v, hits = null, samples = null) => formatRiskPct(v, hits, samples);
 
 export function formatMeasurementSummary(res) {
   if (!res) return null;
@@ -53,7 +54,10 @@ export function formatMeasurementSummary(res) {
       rows.push(`Selected-point gap: ${fmt(res.atPoints.surfaceClearance)} m (center ${fmt(res.atPoints.centerDistance)} m, Δxz ${fmt(res.atPoints.horizontalSeparation)} m, Δy ${fmt(res.atPoints.verticalSeparation)} m)`);
     }
     if (u) {
-      rows.push(`MC belief (N=${u.samples}): mean ${fmt(u.mean)} m · 5–95% [${fmt(u.p5)}, ${fmt(u.p95)}] m · P(gap ≤ ${fmt(u.threshold)} m) = ${pct(u.violationProb)}`);
+      const hitTxt = u.violations != null
+        ? `${u.violations}/${u.samples} layouts ≤ ${fmt(u.threshold)} m (${pct(u.violationProb, u.violations, u.samples)})`
+        : `P(gap ≤ ${fmt(u.threshold)} m) = ${pct(u.violationProb)}`;
+      rows.push(`MC belief (N=${u.samples}): mean ${fmt(u.mean)} m · 5–95% [${fmt(u.p5)}, ${fmt(u.p95)}] m · ${hitTxt}`);
     }
     rows.push(recTxt);
     if (res.actual) {
@@ -62,7 +66,8 @@ export function formatMeasurementSummary(res) {
     rows.push(res.caution);
     return {
       title: `PIPE CLEARANCE · ${res.lineA.id} vs ${res.lineB.id}`,
-      primary: `Min gap ${fmt(m.surfaceClearance)} m`,
+      primary: `Min surface gap (est.): ${fmt(m.surfaceClearance)} m`,
+      headline: `Min surface gap (est.): ${fmt(m.surfaceClearance)} m${m.overlap ? ' [OVERLAP]' : ''}`,
       rows,
     };
   }
@@ -77,7 +82,10 @@ export function formatMeasurementSummary(res) {
       `Separation at witness: Δxz ${fmt(m.horizontalSeparation)} m · Δy ${fmt(m.verticalSeparation)} m · pipe depth ${fmt(m.depthA.center)} m`,
     ];
     if (u) {
-      rows.push(`MC belief (N=${u.samples}): mean ${fmt(u.mean)} m · 5–95% [${fmt(u.p5)}, ${fmt(u.p95)}] m · P(gap ≤ ${fmt(u.threshold)} m) = ${pct(u.violationProb)}`);
+      const hitTxt = u.violations != null
+        ? `${u.violations}/${u.samples} layouts ≤ ${fmt(u.threshold)} m (${pct(u.violationProb, u.violations, u.samples)})`
+        : `P(gap ≤ ${fmt(u.threshold)} m) = ${pct(u.violationProb)}`;
+      rows.push(`MC belief (N=${u.samples}): mean ${fmt(u.mean)} m · 5–95% [${fmt(u.p5)}, ${fmt(u.p95)}] m · ${hitTxt}`);
     }
     rows.push(recTxt);
     if (res.actual) {
@@ -86,7 +94,8 @@ export function formatMeasurementSummary(res) {
     rows.push(res.caution);
     return {
       title: `PIPE TO TRENCH · ${res.line.id}`,
-      primary: `Trench gap ${fmt(m.surfaceClearance)} m`,
+      primary: `Min surface gap (est.): ${fmt(m.surfaceClearance)} m`,
+      headline: `Min surface gap (est.): ${fmt(m.surfaceClearance)} m${m.overlap ? ' [CONTACT]' : ''}`,
       rows,
     };
   }
@@ -98,10 +107,14 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
   group.name = 'measurementVisuals';
   scene.add(group);
 
-  const label = makeLabel(2.8, 0.72, '#ff7a3e');
+  const label = makeLabel(2.45, 0.62, '#ff7a3e');
   label.sprite.renderOrder = 11;
   label.sprite.visible = false;
-  group.add(label.sprite);
+  const labelA = makeLabel(1.5, 0.34, '#2ad1c9');
+  const labelB = makeLabel(1.5, 0.34, '#ffb703');
+  labelA.sprite.renderOrder = labelB.sprite.renderOrder = 12;
+  labelA.sprite.visible = labelB.sprite.visible = false;
+  group.add(label.sprite, labelA.sprite, labelB.sprite);
 
   const visualItems = new THREE.Group();
   group.add(visualItems);
@@ -129,9 +142,11 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
     });
     visualItems.clear();
     label.sprite.visible = false;
+    labelA.sprite.visible = false;
+    labelB.sprite.visible = false;
   }
 
-  function addWitnessSegment(p1, p2, badgeLines, colorHex = 0x2ad1c9) {
+  function addWitnessSegment(p1, p2, badgeLines, colorHex = 0x2ad1c9, endTags = null) {
     const v1 = new THREE.Vector3(p1.x, p1.y, p1.z);
     const v2 = new THREE.Vector3(p2.x, p2.y, p2.z);
     const corner = new THREE.Vector3(p2.x, p1.y, p2.z);
@@ -182,6 +197,19 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
     label.sprite.position.set(mid.x, Math.max(1.35, mid.y + 1.45), mid.z);
     label.set(badgeLines);
     label.sprite.visible = true;
+
+    // Explicit endpoint A/B badges attached beside witness spheres so dimensions never look misattached
+    if (Array.isArray(endTags) && endTags.length === 2) {
+      const away = len > 1e-4 ? dir.clone().divideScalar(len) : new THREE.Vector3(1, 0, 0);
+      labelA.sprite.position.copy(v1).addScaledVector(away, -0.35);
+      labelA.sprite.position.y += 0.24;
+      labelA.set([endTags[0]]);
+      labelA.sprite.visible = true;
+      labelB.sprite.position.copy(v2).addScaledVector(away, 0.35);
+      labelB.sprite.position.y += 0.24;
+      labelB.set([endTags[1]]);
+      labelB.sprite.visible = true;
+    }
   }
 
   function currentTrench() {
@@ -201,7 +229,7 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
       addWitnessSegment(res.pA, res.pB, [
         `3D Dist: ${fmt(res.distance3D)} m`,
         `Δxz ${fmt(res.horizontalSeparation)} m · Δy ${fmt(res.verticalSeparation)} m`,
-      ]);
+      ], 0x2ad1c9, ['A: P1', 'B: P2']);
     } else if (res.kind === 'pipe-depth') {
       const top = { x: res.point.x, y: 0, z: res.point.z };
       const ring = new THREE.Mesh(ringGeom, new THREE.MeshBasicMaterial({ color: 0x7ee6ff, side: THREE.DoubleSide, depthTest: false }));
@@ -211,15 +239,15 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
       addWitnessSegment(top, res.point, [
         `${res.id} Depth: ${fmt(res.estimatedDepth.center)} m`,
         `Cover ${fmt(res.estimatedDepth.crown)} m · SD ±${fmt(res.sdVertical)} m`,
-      ]);
+      ], 0x2ad1c9, ['A: Ground', `B: ${res.id}`]);
     } else if (res.kind === 'pipe-to-pipe') {
       const m = res.minimum;
-      const probTxt = res.uncertainty ? ` · P(≤${fmt(res.uncertainty.threshold)}m) ${pct(res.uncertainty.violationProb)}` : '';
+      const probTxt = res.uncertainty ? ` · P(≤${fmt(res.uncertainty.threshold)}m) ${pct(res.uncertainty.violationProb, res.uncertainty.violations, res.uncertainty.samples)}` : '';
       const colorHex = (m.overlap || m.surfaceClearance <= threshold) ? 0xff5b4a : m.surfaceClearance <= threshold * 2 ? 0xffb703 : 0x2ad1c9;
       addWitnessSegment(m.pA, m.pB, [
         `Gap ${fmt(m.surfaceClearance)} m (Ctr ${fmt(m.centerDistance)} m)`,
         `Δxz ${fmt(m.horizontalSeparation)} m · Δy ${fmt(m.verticalSeparation)} m${probTxt}`,
-      ], colorHex);
+      ], colorHex, [`A: ${res.lineA.id}`, `B: ${res.lineB.id}`]);
       if (res.atPoints) {
         const ptLine = new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([
@@ -233,12 +261,12 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
       }
     } else if (res.kind === 'pipe-to-trench') {
       const m = res.minimum;
-      const probTxt = res.uncertainty ? ` · P(≤${fmt(res.uncertainty.threshold)}m) ${pct(res.uncertainty.violationProb)}` : '';
+      const probTxt = res.uncertainty ? ` · P(≤${fmt(res.uncertainty.threshold)}m) ${pct(res.uncertainty.violationProb, res.uncertainty.violations, res.uncertainty.samples)}` : '';
       const colorHex = (m.overlap || m.surfaceClearance <= threshold) ? 0xff5b4a : 0x2ad1c9;
       addWitnessSegment(m.pA, m.pB, [
         `Trench Gap: ${fmt(m.surfaceClearance)} m`,
         `Δxz ${fmt(m.horizontalSeparation)} m · Δy ${fmt(m.verticalSeparation)} m${probTxt}`,
-      ], colorHex);
+      ], colorHex, [`A: ${res.line.id}`, 'B: Trench']);
     }
   }
 
@@ -373,6 +401,8 @@ export function createMeasurementView({ scene, lines, coverage, planner, executi
       arrowGeom.dispose();
       ringGeom.dispose();
       label.dispose();
+      labelA.dispose();
+      labelB.dispose();
       group.removeFromParent();
     },
   };

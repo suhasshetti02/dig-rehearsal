@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 // Crisp content-sized text sprite that always faces the viewer without oversized empty boxes.
-export function makeLabel(w, h, accentColor = null) {
+export function makeLabel(w, h, accentColor = null, options = {}) {
+  const dashed = !!options.dashed;
   const height = Math.round((512 * h) / w);
   const cv = typeof document !== 'undefined' && typeof document.createElement === 'function' ? document.createElement('canvas') : null;
   if (cv) { cv.width = 512; cv.height = height; }
@@ -25,7 +26,6 @@ export function makeLabel(w, h, accentColor = null) {
     const size = Math.min(44, Math.floor(cv.height / (lines.length + 0.58)));
     const padX = accentColor ? 26 : 16;
 
-    // Measure actual text width so short/minimal pills stay tight and content-sized!
     let maxTextW = 0;
     lines.forEach((l, i) => {
       ctx.font = `${i === 0 && lines.length > 1 ? '600 ' : ''}${size}px system-ui, sans-serif`;
@@ -38,7 +38,6 @@ export function makeLabel(w, h, accentColor = null) {
 
     ctx.clearRect?.(0, 0, cv.width, cv.height);
     const drawX = Math.round((cv.width - boxW) / 2);
-    // Clean pill background centered inside canvas
     ctx.fillStyle = 'rgba(13, 27, 38, 0.90)';
     if (ctx.roundRect) {
       ctx.beginPath();
@@ -52,9 +51,11 @@ export function makeLabel(w, h, accentColor = null) {
       }
       ctx.strokeStyle = accentColor || 'rgba(159, 216, 255, 0.42)';
       ctx.lineWidth = 2.5;
+      if (dashed && ctx.setLineDash) ctx.setLineDash([12, 8]);
       ctx.beginPath();
       ctx.roundRect(drawX + 1, 3, boxW - 3, cv.height - 6, 12);
       ctx.stroke();
+      if (dashed && ctx.setLineDash) ctx.setLineDash([]);
     } else {
       ctx.fillRect(drawX, 0, boxW, cv.height);
       if (accentColor) {

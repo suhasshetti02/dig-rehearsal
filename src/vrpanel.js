@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { footprintCoverage, coverageAt, coverageLabels } from './coverage.js';
 import { formatMeasurementSummary } from './measurementview.js';
+import { formatRiskPct, formatClearance, breakdownOutcomes, plural } from './format.js';
 
 const fixed = n => Number(n).toFixed(2);
-const percent = n => Math.round(n * 100) + '%';
+const percent = (n, hits = null, samples = null) => formatRiskPct(n, hits, samples);
 
 export function createVRMenu({
   planner, holes, guidance, execution, coverage, settings, section, inspect, onSelectUtility,
@@ -37,12 +38,13 @@ export function createVRMenu({
 
     if (run.phase === 'COMPLETED') {
       title = 'Excavation debrief';
+      const b = breakdownOutcomes(r.outcomes);
       if (page === 0) rows = [
-        `${r.strikes} struck · ${r.near} near misses · ${r.avoided} avoided`,
-        `${fixed(s.length)} m × ${s.trench.width} m × ${s.trench.depth} m · ${s.observations.length} holes used`,
-        'Mapped risk at commit ' + percent(s.risk.overall),
+        `${plural(b.strikes, 'strike')} · ${plural(b.near, 'near miss', 'near misses')} · ${b.clear} clear`,
+        `${fixed(s.length)} m × ${s.trench.width} m × ${s.trench.depth} m · ${plural(s.observations.length, 'hole')} used`,
+        'Commit risk ' + percent(s.risk.overall, s.risk.anyHits, s.risk.samples),
         `Decision loss ${fixed(s.decisionLoss)} · realized loss ${fixed(r.realizedLoss)}`,
-        'Synthetic losses · lower is better',
+        `Threshold ${s.threshold} m · Clear = realized outcome only`,
         s.coverage.map(c => coverageLabels[c]).join(' / '),
         'Unmapped exposure is unquantified.',
       ];
@@ -50,7 +52,7 @@ export function createVRMenu({
         const e = r.outcomes[page - 1], p = e.position, area = coverageAt(coverage, p);
         title = e.id + ' · ' + e.kind;
         rows = [
-          `At x ${fixed(p.x)} m · clearance ${fixed(e.clearance)} m`,
+          `At x ${fixed(p.x)} m · gap ${formatClearance(e.clearance, e.kind === 'strike')}`,
           'Lateral z / depth, metres',
           area === 'none' || area === 'outside' ? 'No local record'
             : `Record: ${fixed(e.recordedZ)} / ${e.recordedY === null ? 'unknown' : fixed(-e.recordedY)}`,
@@ -70,14 +72,14 @@ export function createVRMenu({
       const mode = measurement?.tool ? `Measure (${measurement.tool})`
         : t.mode === 'trench' ? 'Place trench point'
         : t.mode === 'hole' ? 'Place test hole' : 'Inspect';
-      const plan = risk ? `${fixed(risk.length)} × ${t.width} × ${t.depth} m · mapped risk ${percent(risk.overall)}`
+      const plan = risk ? `${fixed(risk.length)} × ${t.width} × ${t.depth} m · mapped risk ${percent(risk.overall, risk.anyHits, risk.samples)}`
         : t.a ? 'First point set · place the end' : 'No trench · choose Plan trench';
       const areas = risk ? footprintCoverage(coverage, t).map(c => coverageLabels[c]).join(' / ') : '';
 
       if (execution.reviewing) {
         title = 'Confirm excavation';
         rows = [plan, areas, 'Unmapped exposure is unquantified.', 'Confirm locks edits and starts excavation.'];
-        button('cancel', 'Cancel', execution.cancel);
+        button('cancel', 'Cancel review', () => execution.cancel('Review cancelled — trench and budget unchanged.'));
         button('confirm', 'Confirm and dig', execution.confirm);
       } else if (tab === 'measure' && measurement) {
         const card = formatMeasurementSummary(measurement.result);

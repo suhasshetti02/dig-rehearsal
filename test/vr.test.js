@@ -51,7 +51,7 @@ test('progress, consequences, debrief navigation and in-session replay share one
   assert.ok(execution.lastEvent && menu.view().rows.includes(execution.lastEvent));
   execution.update(5100);
   const {report,snapshot}=execution.run;
-  assert.match(menu.view().rows.join(' '),new RegExp(report.strikes+' struck'));
+  assert.match(menu.view().rows.join(' '),new RegExp(report.strikes+' strikes'));
   assert.ok(menu.view().rows.some(v=>v.includes(snapshot.decisionLoss.toFixed(2))&&v.includes(report.realizedLoss.toFixed(2))));
   menu.activate('next');assert.ok(menu.view().title.includes(report.outcomes[0].id));
   assert.match(menu.view().rows.join(' '),/Actual:/);

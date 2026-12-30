@@ -31,7 +31,9 @@ export function estimateRisk(prepared, trench, samples, rand, segments = 20) {
   return {
     overall: anyHits / samples,
     segments: Array.from(segHits, (v) => v / samples),
-    perLine: prepared.map((l, i) => ({ id: l.id, p: lineHits[i] / samples })),
+    perLine: prepared.map((l, i) => ({ id: l.id, p: lineHits[i] / samples, hits: lineHits[i] })),
+    anyHits,
+    samples,
     length: L,
   };
 }

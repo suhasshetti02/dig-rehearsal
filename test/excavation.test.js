@@ -90,7 +90,7 @@ test('confirmed execution clips actual paths progressively, reports once and cle
   nearPlane(front,8.5);
   view.update(5100);
   assert.ok(truths.every(t=>t.visible && !t.material.clippingPlanes));
-  assert.match(get('debrief').textContent,/5 struck/);
+  assert.match(get('debrief').textContent,/5 strikes/);
   assert.match(get('debrief').textContent,/Unmapped exposure is unquantified/);
   assert.match(get('debrief').textContent,/Nominal model depth for fibre-4/);
   const count=scene.children.length;

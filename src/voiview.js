@@ -3,6 +3,7 @@ import { computeVoI } from './voi.js';
 import { shiftedEndpoints } from './scenario.js';
 import { prepareLines, estimateRisk } from './risk.js';
 import { mulberry32 } from './utilities.js';
+import { formatRiskPct, formatRiskDelta } from './format.js';
 
 export function wireVoI({ scene, planner, lines, holes, calculate = computeVoI }) {
   const $ = (id) => document.getElementById(id);
@@ -14,7 +15,7 @@ export function wireVoI({ scene, planner, lines, holes, calculate = computeVoI }
   const trench = () => { const { a, b, width, depth } = planner.state; return !planner.locked && a && b ? { a, b, width, depth } : null; };
   const f = (v) => v.toFixed(2);
   const pt = (p) => `(${p.x.toFixed(1)}, ${p.z.toFixed(1)})`;
-  const pct = (v) => Math.round(v * 100) + '%';
+  const pct = (v, hits = null, samples = null) => formatRiskPct(v, hits, samples);
 
   function renderComparison(t, res, plan) {
     const comp = $('plancompare');
@@ -27,25 +28,22 @@ export function wireVoI({ scene, planner, lines, holes, calculate = computeVoI }
     const len = currRisk ? f(currRisk.length) : f(Math.hypot(t.b.x - t.a.x, t.b.z - t.a.z));
     const recLen = recRisk ? f(recRisk.length) : len;
     const shiftText = res.bestShift === 0 ? 'Keep current (0 m)' : `Shift ${res.bestShift > 0 ? '+' : ''}${res.bestShift} m`;
-    const currLoss = res.currentLoss != null ? ` · Exp. loss ${f(res.currentLoss)}` : '';
-    const recLoss = res.bestLoss != null ? ` · Exp. loss ${f(res.bestLoss)}` : '';
-    const ppDelta = (currRisk && recRisk)
-      ? Math.round((recRisk.overall - currRisk.overall) * 100)
-      : null;
-    const deltaTxt = ppDelta !== null
-      ? ` (${ppDelta > 0 ? '+' : ''}${ppDelta} pp)`
-      : '';
+    const lossTip = 'VoI shift-comparison expected loss: 300 MC samples (seed 5), 0.05×|shift| + Σ(p_i × w_i); excludes test-hole cost. Debrief Decision loss uses 400-sample commit risk + hole cost.';
+    const currLoss = res.currentLoss != null ? ` · <span title="${lossTip}">Exp. loss ${f(res.currentLoss)}</span>` : '';
+    const recLoss = res.bestLoss != null ? ` · <span title="${lossTip}">Exp. loss ${f(res.bestLoss)}</span>` : '';
+    const deltaStr = (currRisk && recRisk) ? formatRiskDelta(currRisk.overall, recRisk.overall) : '';
+    const deltaTxt = deltaStr ? ` (${deltaStr})` : '';
     comp.hidden = false;
     comp.innerHTML =
       `<div class="cmp-col"><strong>Current plan</strong>` +
       `<div>${pt(t.a)} → ${pt(t.b)}</div>` +
       `<div>${len} × ${f(t.width)} × ${f(t.depth)} m</div>` +
-      `<div>Mapped risk ${currRisk ? pct(currRisk.overall) : 'n/a'}${currLoss}</div></div>` +
+      `<div>Mapped risk ${currRisk ? pct(currRisk.overall, currRisk.anyHits, currRisk.samples) : 'n/a'}${currLoss}</div></div>` +
       `<div class="cmp-col rec"><strong>Recommended (${shiftText})</strong>` +
       `<div>${pt(plan.a)} → ${pt(plan.b)}</div>` +
       `<div>${recLen} × ${f(t.width)} × ${f(t.depth)} m</div>` +
-      `<div>Mapped risk ${recRisk ? pct(recRisk.overall) : 'n/a'}${deltaTxt}${recLoss}</div></div>` +
-      `<div class="cmp-note">Model-based decision aid only; not a guarantee of safe excavation.</div>`;
+      `<div>Mapped risk ${recRisk ? pct(recRisk.overall, recRisk.anyHits, recRisk.samples) : 'n/a'}${deltaTxt}${recLoss}</div></div>` +
+      `<div class="cmp-note">Model-based decision aid only; not a guarantee of safe excavation. Exp. loss compares 300-sample shifts (excl. hole cost); debrief Decision loss uses 400-sample commit risk + hole cost.</div>`;
   }
 
   function show(res, t, plan) {
@@ -170,8 +168,18 @@ export function wireVoI({ scene, planner, lines, holes, calculate = computeVoI }
   const cancel = () => {
     if (last) invalidate('Recommendation dismissed. Current plan retained.');
   };
+  function getPreviewEndpoints() {
+    if (!last?.res?.bestShift) return last?.plan ? structuredClone(last.plan) : null;
+    const lineObj = group.children.at(-1);
+    const pos = lineObj?.isLine ? lineObj.geometry?.attributes?.position : null;
+    if (!pos || pos.count < 2) return null;
+    return {
+      a: { x: pos.getX(0), z: pos.getZ(0) },
+      b: { x: pos.getX(1), z: pos.getZ(1) },
+    };
+  }
   $('suggest').onclick=suggest; $('digtop').onclick=dig; $('applyplan').onclick=apply;
   const cancelBtn = $('cancelplan');
   if (cancelBtn) cancelBtn.onclick = cancel;
-  return { suggest,dig,apply,cancel, get result(){return last?.res;}, get busy(){return !!pending;} };
+  return { suggest,dig,apply,cancel, getPreviewEndpoints, get result(){return last?.res;}, get busy(){return !!pending;} };
 }

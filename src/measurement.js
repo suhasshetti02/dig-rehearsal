@@ -147,6 +147,7 @@ function summarizeSamples(values, threshold) {
     min: sorted[0],
     max: sorted[n - 1],
     threshold,
+    violations,
     violationProb: violations / n,
   };
 }

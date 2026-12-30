@@ -194,12 +194,12 @@ function buildArticulatedExcavator(library) {
   const root = new THREE.Group();
   root.name = 'siteExcavator';
 
-  const yellowPaint = new THREE.MeshStandardMaterial({ color: 0xe6ae1e, roughness: 0.34, metalness: 0.16 });
-  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x252c34, roughness: 0.56, metalness: 0.52 });
-  const slateTrim = new THREE.MeshStandardMaterial({ color: 0x3a434e, roughness: 0.48, metalness: 0.45 });
-  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1b2025, roughness: 0.90, metalness: 0.04 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe3eaf1, roughness: 0.14, metalness: 0.92 });
-  const cabGlass = new THREE.MeshStandardMaterial({ color: 0x355873, roughness: 0.08, metalness: 0.42, transparent: true, opacity: 0.56 });
+  const yellowPaint = new THREE.MeshStandardMaterial({ color: 0xe2ab24, roughness: 0.46, metalness: 0.12, envMapIntensity: 0.72 });
+  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x252c34, roughness: 0.58, metalness: 0.48, envMapIntensity: 0.78 });
+  const slateTrim = new THREE.MeshStandardMaterial({ color: 0x3a434e, roughness: 0.52, metalness: 0.40, envMapIntensity: 0.75 });
+  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1b2025, roughness: 0.94, metalness: 0.02, envMapIntensity: 0.35 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe3eaf1, roughness: 0.16, metalness: 0.90, envMapIntensity: 1.0 });
+  const cabGlass = new THREE.MeshStandardMaterial({ color: 0x355873, roughness: 0.08, metalness: 0.42, transparent: true, opacity: 0.56, envMapIntensity: 1.0 });
   const tailLightMat = new THREE.MeshStandardMaterial({ color: 0xd93829, emissive: 0xb02216, emissiveIntensity: 0.65, roughness: 0.25 });
   const workLightMat = new THREE.MeshStandardMaterial({ color: 0xfff8e2, emissive: 0xffe8a8, emissiveIntensity: 0.55, roughness: 0.20 });
   const beaconMat = new THREE.MeshStandardMaterial({ color: 0xffa629, emissive: 0xff7b00, emissiveIntensity: 0.72, roughness: 0.22 });
@@ -594,7 +594,8 @@ function buildDepthRuler() {
     const lbl = makeLabel(0.72, 0.20, d % 1 === 0 ? '#2ad1c9' : '#9eb8c9');
     lbl.set([d === 0 ? '0.00 m' : `−${d.toFixed(2)} m`]);
     lbl.sprite.position.set(0.68, -d, 0);
-    lbl.sprite.material.depthTest = true;
+    lbl.sprite.material.depthTest = false;
+    lbl.sprite.renderOrder = 12;
     grp.add(t, lbl.sprite);
   }
   grp.position.set(-8.6, 0, -4.05);
@@ -620,11 +621,11 @@ function buildConstructionProps(library) {
   const barrierGeom = new THREE.ExtrudeGeometry(barrierProfile, { depth: 2.02, bevelEnabled: false });
   barrierGeom.rotateY(Math.PI * 0.5);
   barrierGeom.translate(-1.01, 0.01, 0);
-  const barrierBodyMat = new THREE.MeshStandardMaterial({ color: 0xe8ebee, roughness: 0.70, metalness: 0.04 });
+  const barrierBodyMat = new THREE.MeshStandardMaterial({ color: 0xd6d9de, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.52 });
   const stripeTex = makeBarrierStripeTexture();
   const barrierBandMat = stripeTex
-    ? new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.34, metalness: 0.06 })
-    : library.material('chevron', { color: 0xffffff, roughness: 0.38, metalness: 0.06, useRealTint: false });
+    ? new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.64, metalness: 0.02, envMapIntensity: 0.52 })
+    : library.material('chevron', { color: 0xffffff, roughness: 0.62, metalness: 0.02, envMapIntensity: 0.52, useRealTint: false });
   const barrierBandGeom = new THREE.BoxGeometry(1.94, 0.22, 0.20);
   const barriers = new THREE.InstancedMesh(barrierGeom, barrierBodyMat, barrierPos.length);
   const bands = new THREE.InstancedMesh(barrierBandGeom, barrierBandMat, barrierPos.length);
@@ -652,9 +653,9 @@ function buildConstructionProps(library) {
   const coneGeom = new THREE.ConeGeometry(0.17, 0.64, 14);
   const collarGeom = new THREE.CylinderGeometry(0.082, 0.12, 0.12, 14);
   const coneBaseGeom = new THREE.BoxGeometry(0.36, 0.05, 0.36);
-  const coneMat = new THREE.MeshStandardMaterial({ color: 0xf45d1a, roughness: 0.38, metalness: 0.04 });
-  const collarMat = new THREE.MeshStandardMaterial({ color: 0xf6f8fa, roughness: 0.22, metalness: 0.12 });
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0x202429, roughness: 0.88 });
+  const coneMat = new THREE.MeshStandardMaterial({ color: 0xec6222, roughness: 0.58, metalness: 0.02, envMapIntensity: 0.60 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0xedf1f5, roughness: 0.44, metalness: 0.08, envMapIntensity: 0.68 });
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x202429, roughness: 0.94, envMapIntensity: 0.35 });
   const cones = new THREE.InstancedMesh(coneGeom, coneMat, coneSpots.length);
   const collars = new THREE.InstancedMesh(collarGeom, collarMat, coneSpots.length);
   const coneBases = new THREE.InstancedMesh(coneBaseGeom, baseMat, coneSpots.length);
@@ -737,12 +738,22 @@ function buildConstructionProps(library) {
   cabGroup.add(cabs, cabPads);
   props.add(cabGroup);
 
+  // Subtle grounded contact-shadow pads under barriers, excavator tracks & benches (zero extra render passes!)
+  const contactMat = new THREE.MeshBasicMaterial({ color: 0x161d24, transparent: true, opacity: 0.24, depthWrite: false });
+  const contactPieces = [];
+  for (const [bx, bz] of barrierPos) contactPieces.push(new THREE.PlaneGeometry(2.14, 0.72).rotateX(-Math.PI / 2).translate(bx, 0.020, bz));
+  contactPieces.push(new THREE.PlaneGeometry(2.75, 1.98).rotateX(-Math.PI / 2).rotateY(0.28).translate(-7.6, 0.022, -6.15));
+  for (const [bx, bz] of [[3.5, -7.25], [-4.2, 7.25], [15.5, 7.25]]) contactPieces.push(new THREE.PlaneGeometry(1.78, 0.62).rotateX(-Math.PI / 2).translate(bx, 0.020, bz));
+  const contactShadows = new THREE.Mesh(safeMerge(contactPieces), contactMat);
+  contactShadows.renderOrder = 1;
+  props.add(contactShadows);
+
   // 7. Natural branching layered trees + sleek parked modern vehicles
   const treesGroup = buildVegetation(library);
   const vehiclesGroup = buildParkedVehicles();
   props.add(treesGroup, vehiclesGroup);
 
-  return { props, excavator, excavatorRig, poles, arms, fixtures, coneBases, collars, barriers, bands, treesGroup, cabGroup, vehiclesGroup, benchWood, benchLegs };
+  return { props, excavator, excavatorRig, poles, arms, fixtures, cones, coneBases, collars, barriers, bands, contactShadows, treesGroup, cabGroup, vehiclesGroup, benchWood, benchLegs };
 }
 
 /**
@@ -757,7 +768,8 @@ export function buildStreet(coverage, lines, library, sharedClip = null) {
   const clip = sharedClip ?? new THREE.Plane(new THREE.Vector3(0, 0, -1), 8);
   const clipped = { clippingPlanes: [clip], side: THREE.DoubleSide };
   function substrate(pattern, color, roughness = 1, bump = true) {
-    const m = library.material(pattern, { ...clipped, color, roughness, ...(bump ? {} : { bumpMap: null }) });
+    const isSoil = ['earth', 'compacted', 'sand', 'clay', 'gravel'].includes(pattern);
+    const m = library.material(pattern, { ...clipped, color, roughness, envMapIntensity: isSoil ? 0.42 : 0.54, ...(bump ? {} : { bumpMap: null }) });
     if (!bump) m.userData.noBump = true;
     mats.push(m); return m;
   }
@@ -1037,8 +1049,8 @@ export function buildStreet(coverage, lines, library, sharedClip = null) {
   group.add(envGroup);
 
   const {
-    props: propsGroup, excavator, excavatorRig, poles, arms, fixtures, coneBases, collars,
-    barriers, bands, treesGroup, cabGroup, vehiclesGroup, benchWood, benchLegs,
+    props: propsGroup, excavator, excavatorRig, poles, arms, fixtures, cones, coneBases, collars,
+    barriers, bands, contactShadows, treesGroup, cabGroup, vehiclesGroup, benchWood, benchLegs,
   } = buildConstructionProps(library);
   const depthRuler = buildDepthRuler();
   group.add(propsGroup, depthRuler);
@@ -1084,25 +1096,50 @@ export function buildStreet(coverage, lines, library, sharedClip = null) {
     const note = makeLabel(2.4, 0.40);
     note.set(coverageLabels[band.status]);
     note.sprite.material.depthTest = true;
-    note.sprite.position.set(patch.position.x, 0.42, -7.35);
+    // Lifted above roadside utility cabinets (height 1.22 m) so labels remain unobstructed.
+    note.sprite.position.set(patch.position.x, 1.72, -7.65);
     overlay.add(patch, note.sprite);
     patches.push(patch);
   }
   group.add(overlay);
 
-  let userOpacity = 1, belowGround = false, lensActive = false, excavating = false, quality = 'high';
+  let userOpacity = 1, belowGround = false, lensActive = false, excavating = false, quality = 'high', hideStrataInXray = true, hideStrataInOpaqueExcav = true, strataFrontSideOnly = false;
   function syncCutaway() {
     const sliced = clip.constant < 7.99 && clip.constant > -7.99;
     capGroup.visible = sliced && !belowGround;
     if (sliced) capGroup.position.z = clip.constant - 0.002;
-    const showStrata = sliced || belowGround || userOpacity < 1 || lensActive || excavating;
-    for (const box of strataMeshes) box.visible = showStrata;
+    // In pure full-road X-ray (no cutaway, lens, excavation, or below-grade), draw only the translucent road surface + utilities.
+    const excavNeedsStrata = excavating && !hideStrataInOpaqueExcav;
+    const showStrata = sliced || belowGround || lensActive || excavNeedsStrata || (userOpacity < 1 && !hideStrataInXray);
+    for (const box of strataMeshes) {
+      box.visible = showStrata;
+      if (strataFrontSideOnly && box.material.side !== THREE.FrontSide) {
+        box.material.side = THREE.FrontSide;
+        box.material.needsUpdate = true;
+      }
+    }
     depthRuler.visible = sliced || belowGround || userOpacity < 1;
+    contactShadows.visible = !belowGround && userOpacity >= 1 && !sliced && quality !== 'low';
+    // Hide barriers/cones sitting on sliced-away ground so nothing floats in cutaway side view.
+    const showRoadsideProps = clip.constant >= -4.25;
+    barriers.visible = showRoadsideProps;
+    bands.visible = showRoadsideProps && quality !== 'low';
+    cones.visible = coneBases.visible = showRoadsideProps;
+    collars.visible = showRoadsideProps && quality !== 'low';
     const muted = userOpacity < 1 || belowGround || clip.constant < 7.99;
     for (const p of patches) p.material.opacity = muted ? 0.06 : 0.18;
   }
   function setLensActive(on) { if (on === lensActive) return; lensActive = on; syncCutaway(); }
   function setExcavating(on) { if (on === excavating) return; excavating = on; syncCutaway(); }
+  function setXrayHideStrata(on) { hideStrataInXray = !!on; syncCutaway(); }
+  function setHideStrataInOpaqueExcav(on) { hideStrataInOpaqueExcav = !!on; syncCutaway(); }
+  function setStrataFrontSide(on) {
+    strataFrontSideOnly = !!on;
+    for (const box of strataMeshes) {
+      const next = on ? THREE.FrontSide : (userOpacity < 1 || belowGround ? THREE.FrontSide : THREE.DoubleSide);
+      if (box.material.side !== next) { box.material.side = next; box.material.needsUpdate = true; }
+    }
+  }
   function applyVisibility() {
     const value = belowGround ? Math.min(userOpacity, 0.14) : userOpacity;
     const transparent = value < 1;
@@ -1161,8 +1198,8 @@ export function buildStreet(coverage, lines, library, sharedClip = null) {
     woodMesh.castShadow = fullShadows;
   }
   return {
-    group, overlay, clip, mats, extras, buildings, propsGroup, excavatorRig, depthRuler,
-    setOpacity, setBelowGround, setLensActive, setExcavating, setQuality, syncCutaway, syncRealTint,
+    group, overlay, clip, mats, extras, buildings, propsGroup, excavatorRig, depthRuler, strataMeshes,
+    setOpacity, setBelowGround, setLensActive, setExcavating, setXrayHideStrata, setHideStrataInOpaqueExcav, setStrataFrontSide, setQuality, syncCutaway, syncRealTint,
     setSee: (on) => setOpacity(on ? 0.25 : 1),
     dispose() { disposeMeshes(group); if (ownsLibrary) library.dispose(); },
   };
