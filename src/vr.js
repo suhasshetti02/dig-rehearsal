@@ -53,40 +53,48 @@ function createHandheldScanner() {
   return { group: scanner, screenMat, ledMat };
 }
 
-function createWristHUD() {
+function createWristHUD(maxAnisotropy = 8) {
+  const DPR = 2;
   const cv = typeof document !== 'undefined' && typeof document.createElement === 'function' ? document.createElement('canvas') : null;
   const ctx = cv?.getContext?.('2d') ?? null;
-  if (cv) { cv.width = 256; cv.height = 128; }
+  if (cv) { cv.width = 256 * DPR; cv.height = 128 * DPR; }
   const tex = ctx ? new THREE.CanvasTexture(cv) : null;
-  if (tex) tex.colorSpace = THREE.SRGBColorSpace;
+  if (tex) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    tex.anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
+  }
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(0.18, 0.09),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false })
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 1, depthTest: false, depthWrite: false, toneMapped: false })
   );
   mesh.position.set(0.02, 0.075, 0.03);
   mesh.rotation.set(-0.65, 0.15, 0);
-  mesh.renderOrder = 19;
+  mesh.renderOrder = 95;
   let lastKey = '';
   function update({ modeLabel, holesLeft, riskPct, elevLabel, measTxt }) {
     if (!ctx || !tex) return;
     const key = [modeLabel, holesLeft, riskPct, elevLabel, measTxt].join('|');
     if (key === lastKey) return;
     lastKey = key;
-    ctx.fillStyle = 'rgba(13, 25, 34, 0.92)';
+    ctx.setTransform?.(DPR, 0, 0, DPR, 0, 0);
+    ctx.fillStyle = 'rgba(11, 24, 34, 0.98)';
     ctx.fillRect(0, 0, 256, 128);
     ctx.strokeStyle = '#7ee6ff';
     ctx.lineWidth = 3;
     ctx.strokeRect?.(2, 2, 252, 124);
     ctx.fillStyle = '#7ee6ff';
-    ctx.font = 'bold 20px sans-serif';
+    ctx.font = 'bold 20px "Segoe UI", system-ui, sans-serif';
     ctx.fillText(modeLabel, 12, 28, 232);
-    ctx.fillStyle = '#eef5f8';
-    ctx.font = '18px sans-serif';
+    ctx.fillStyle = '#f2f7fa';
+    ctx.font = '600 18px "Segoe UI", system-ui, sans-serif';
     ctx.fillText(`Holes: ${holesLeft}  ·  Risk: ${riskPct}`, 12, 58, 232);
     ctx.fillStyle = '#ffd470';
     ctx.fillText(measTxt || `Level: ${elevLabel}`, 12, 88, 232);
-    ctx.fillStyle = '#9bb8c9';
-    ctx.font = '14px sans-serif';
+    ctx.fillStyle = '#a8c6d8';
+    ctx.font = '14px "Segoe UI", system-ui, sans-serif';
     ctx.fillText('Grip: X-ray · B/Y: VoI/Menu', 12, 114, 232);
     tex.needsUpdate = true;
   }
@@ -192,14 +200,15 @@ export function setupVR({
     },
   };
 
+  const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() ?? 8;
   const panel = createVRPanel(createVRMenu({
     planner, holes, guidance, execution, coverage, settings, section, inspect, onSelectUtility,
     measurement, vrState, scenarios, audio,
     onSetMode: () => audio.click(),
-  }));
+  }), { maxAnisotropy: maxAniso });
   scene.add(panel.mesh);
 
-  const wrist = createWristHUD();
+  const wrist = createWristHUD(maxAniso);
   const scanner = createHandheldScanner();
   const caster = new THREE.Raycaster();
   const intersections = [];
@@ -219,7 +228,7 @@ export function setupVR({
     if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
     forward.normalize(); side.set(-forward.z, 0, forward.x);
     panel.mesh.position.copy(eye).addScaledVector(forward, 1.55).addScaledVector(side, -0.58);
-    panel.mesh.position.y -= 0.14;
+    panel.mesh.position.y -= 0.04;
     panel.mesh.lookAt(eye); panel.mesh.updateMatrixWorld();
   }
 

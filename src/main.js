@@ -446,6 +446,8 @@ function setQuality(choice) {
     : tier === 'balanced' ? Math.min(devicePixelRatio, 1.0)
       : Math.min(devicePixelRatio, 0.85);
   renderer.setPixelRatio(dpr);
+  const xrScale = tier === 'high' ? 1.25 : tier === 'balanced' ? 1.0 : 0.85;
+  renderer.xr.setFramebufferScaleFactor?.(xrScale);
   renderer.shadowMap.needsUpdate = shadowsOn;
 }
 const gfxEl = document.getElementById('gfxQuality');

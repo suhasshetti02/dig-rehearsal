@@ -190,44 +190,62 @@ export function createVRMenu({
 }
 
 // One texture and one ray target. UV coordinates select the same rectangles that are drawn.
-export function createVRPanel(menu) {
+export function createVRPanel(menu, { maxAnisotropy = 8 } = {}) {
+  const DPR = 2;
+  const LOG_W = 960, LOG_H = 720;
   const canvas = document.createElement('canvas');
-  canvas.width = 960; canvas.height = 720;
+  canvas.width = LOG_W * DPR; canvas.height = LOG_H * DPR;
   const ctx = canvas.getContext('2d'), texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = Math.max(1, Math.min(8, maxAnisotropy));
+  // transparent: true ensures Three.js renders this AFTER all transparent world labels & coverage bands.
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.2, .9),
-    new THREE.MeshBasicMaterial({ map: texture, depthTest: false, depthWrite: false, toneMapped: false }));
-  mesh.renderOrder = 20; mesh.visible = false;
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      opacity: 1,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    }));
+  mesh.renderOrder = 100; mesh.visible = false;
   let regions = [], previous = '';
   function render(hover) {
     const { title, rows, actions, section } = menu.view();
     const key = JSON.stringify([title, rows, actions.map(a => [a.id, a.label]), hover, section?.version]);
     if (key === previous) return;
     previous = key;
-    ctx.fillStyle = '#11202b'; ctx.fillRect(0, 0, 960, 720);
-    ctx.strokeStyle = '#365e78'; ctx.lineWidth = 4; ctx.strokeRect?.(2, 2, 956, 716);
-    ctx.fillStyle = '#7ee6ff'; ctx.fillRect?.(0, 0, 960, 6);
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 38px sans-serif'; ctx.fillText(title, 28, 56, 900);
-    if (section) ctx.drawImage(section.canvas, 12, 72, 936, 464);
+    ctx.setTransform?.(DPR, 0, 0, DPR, 0, 0);
+    ctx.fillStyle = '#0d1d29'; ctx.fillRect(0, 0, LOG_W, LOG_H);
+    ctx.strokeStyle = '#3f7696'; ctx.lineWidth = 4; ctx.strokeRect?.(2, 2, LOG_W - 4, LOG_H - 4);
+    ctx.fillStyle = '#5eead4'; ctx.fillRect?.(0, 0, LOG_W, 8);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 40px "Segoe UI", system-ui, Arial, sans-serif'; ctx.fillText(title, 30, 60, 900);
+    if (section) ctx.drawImage(section.canvas, 12, 76, 936, 460);
 
     const nRows = Math.ceil(actions.length / 2);
     const compact = nRows > 4;
     const rowStep = compact ? 54 : 78;
     const btnH = compact ? 44 : 64;
-    const btnFont = compact ? '25px sans-serif' : '30px sans-serif';
+    const btnFont = compact ? '700 26px "Segoe UI", system-ui, Arial, sans-serif' : '700 31px "Segoe UI", system-ui, Arial, sans-serif';
     const textRowStep = compact ? 38 : 48;
-    ctx.font = compact ? '25px sans-serif' : '30px sans-serif';
-    ctx.fillStyle = '#e7f2f8';
-    rows.forEach((s, i) => ctx.fillText(s, 28, 114 + textRowStep * i, 904));
+    ctx.font = compact ? '600 26px "Segoe UI", system-ui, Arial, sans-serif' : '600 31px "Segoe UI", system-ui, Arial, sans-serif';
+    ctx.fillStyle = '#eef6fa';
+    rows.forEach((s, i) => ctx.fillText(s, 30, 118 + textRowStep * i, 900));
 
-    const top = Math.max(134 + rows.length * textRowStep, 706 - nRows * rowStep);
+    const top = Math.max(138 + rows.length * textRowStep, 706 - nRows * rowStep);
     ctx.font = btnFont;
     regions = actions.map((a, i) => {
       const x = 24 + 460 * (i % 2), y = top + rowStep * Math.floor(i / 2);
-      ctx.fillStyle = hover === a.id ? '#008c85' : '#2d4b63';
+      ctx.fillStyle = hover === a.id ? '#0e9aa7' : '#23445c';
       ctx.fillRect(x, y, 444, btnH);
-      ctx.fillStyle = 'white';
-      ctx.fillText(a.label, x + 14, y + (compact ? 31 : 43), 416);
+      ctx.strokeStyle = hover === a.id ? '#7ee6ff' : '#437391';
+      ctx.lineWidth = 2;
+      ctx.strokeRect?.(x + 1, y + 1, 442, btnH - 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(a.label, x + 16, y + (compact ? 31 : 43), 412);
       return { id: a.id, x, y, w: 444, h: btnH };
     });
     texture.needsUpdate = true;
@@ -236,7 +254,7 @@ export function createVRPanel(menu) {
     mesh,
     render,
     pick(uv) {
-      const x = uv.x * 960, y = (1 - uv.y) * 720;
+      const x = uv.x * LOG_W, y = (1 - uv.y) * LOG_H;
       return regions.find(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)?.id;
     },
     select: id => menu.activate(id),
